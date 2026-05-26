@@ -1,0 +1,137 @@
+@startuml entity-relation
+hide circle
+hide methods
+
+skinparam linetype crowfoot
+
+entity "Customer" as Customer {
+    + first_name: string
+    + last_name: string
+    + phone: string
+}
+
+entity "Order" as Order {
+    + customer_issue: string
+    + issued_at: datetime
+    + finished_at: datetime
+    + started_at: datetime
+    + total_amount: money
+}
+
+' Issued - just created, waiting to be diagnosed
+' InProcess - master(s) is working on it
+' AwaitingResponse - master wasn't able to reach customer and resheduled the call
+' ReadyForPickup - awaiting for customer to take the order
+' Finished - customer took their device
+' Abandoned - customer wasn't reachable or didn't pick up the device for N days
+entity "OrderStatus" as OrderStatus {
+    + name: string
+}
+
+' Repair Status
+' Pending - waiting for a diagnostic to be completed and client to approve repair
+' InProcess - master is repairing the device
+' Declined - customer declined the repair after the diagnostic
+' Canceled - customer accepted the repair after the diagnostic, but then canceled it
+' Repaired - master successfully finished the repair
+entity "RepairStatus" as RepairStatus {
+    + name: string
+}
+
+' Diagnostic Status
+' Pending - waiting for a master to be assigned
+' InProcess - master is diagnosing the device
+' NoIssuesFound - master found no issues
+' IssuesFound - master did find some issues
+' Canceled - the diagnostic was cancelled
+entity "DiagnosticStatus" as DiagnosticStatus {
+    + name: string
+}
+
+' Master Assignment Type
+' Diagnostic - master is assigned to diagnose the device
+' Repair - master is assigned to repair the device
+entity "MasterAssignmentType" as MasterAssignmentType {
+    + name: string
+}
+
+entity "Payment" as Payment {
+    + amount: money
+    + paid_at: datetime
+}
+
+entity "MasterAssignment" as MasterAssignment {
+    + assigned_at: datetime
+    + started_at: datetime
+    + relieved_at: datetime
+}
+
+entity "Master" as Master {
+    + first_name: string
+    + last_name: string
+    + phone: string
+    + email: string
+}
+
+entity "Device" as Device {
+    + serial: string
+}
+
+entity "DeviceType" as DeviceType {
+    + name: string
+}
+
+entity "DeviceModel" as DeviceModel {
+    + name: string
+}
+
+entity "Manufacturer" as Manufacturer {
+    + name: string
+}
+
+entity "Issue" as Issue {
+    + description: string
+    + note: string
+    + closed_at: datetime
+}
+
+' Issue Status
+' Ignored
+' Active
+' Closed
+entity "IssueStatus" as IssueStatus {
+    + name: string
+}
+
+entity "Operation" as Operation {
+    + note: string
+    + price: money
+    + completed_at: datetime
+}
+
+entity "OperationType" as OperationType {
+    + name: string
+}
+
+Customer ||--o{ Order
+OrderStatus ||--o{ Order
+DiagnosticStatus ||--o{ Order
+RepairStatus ||--o{ Order
+Payment |o--|| Order
+
+Master ||--o{ MasterAssignment
+MasterAssignment }o--|| Order
+MasterAssignmentType ||--o{ MasterAssignment
+
+Device ||--o{ Order
+DeviceType ||--o{ DeviceModel
+Manufacturer ||--o{ DeviceModel
+DeviceModel ||--o{ Device
+
+Order ||--o{ Issue
+IssueStatus ||--o{ Issue
+
+Issue ||--o{ Operation
+OperationType ||--o{ Operation
+
+@endum

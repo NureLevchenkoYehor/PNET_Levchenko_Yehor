@@ -1,0 +1,190 @@
+@page "/master/queue"
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+@implements IDisposable
+
+@inject MasterService MasterService
+@inject NavigationManager Navigation
+@inject ILogger<MasterQueue> Logger
+
+<h3>Technician Panel: Order Queue</h3>
+
+<div class="card my-3 bg-light">
+    <div class="card-body">
+        <h5>Technician Identification (Clock In / Shift Start)</h5>
+        <div class="row align-items-center position-relative">
+            <div class="col-md-6">
+                <input type="text" value="@masterQuery" @oninput="OnMasterInput" @onfocusout="HideMasterResults"
+                       placeholder="Enter your name to select profile..." class="form-control"
+                       disabled="@isMasterSelected" />
+
+                @if (masterSearchResults.Count > 0)
+                {
+                    <ul class="list-group position-absolute w-50 mt-1"
+                        style="z-index: 1100; max-height: 150px; overflow-y: auto;">
+                        @foreach (var master in masterSearchResults)
+                        {
+                            <li class="list-group-item list-group-item-action" @onclick="() => SelectMaster(master)"
+                                style="cursor: pointer;">
+                                @master.FullName
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+            <div class="col-md-6">
+                @if (isMasterSelected)
+                {
+                    <span class="badge bg-success p-2 me-2">Active Technician: @selectedMasterName</span>
+                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="ResetMaster">Change
+                        Technician</button>
+                    }
+                else
+                    {
+                        <span class="text-danger">⚠ Please select your profile to accept orders for work.</span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h4>Orders Pending Execution</h4>
+
+    @if (queueItems == null)
+    {
+        <p><em>Loading queue...</em></p>
+    }
+    else if (queueItems.Count == 0)
+    {
+        <div class="alert alert-success">The queue is empty. All devices have been processed!</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Intake Date</th>
+                        <th>Task Type</th>
+                        <th>Device</th>
+                        <th>Serial Number</th>
+                        <th>Issue Description</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in queueItems)
+                    {
+                        var isDiagnostic = item.AssignmentTypeId == NetLab.Data.MasterAssignmentType.Diagnostic.Id;
+
+                        <tr class="@(isDiagnostic ? "table-warning" : "table-info")">
+                            <td>@item.IssuedAt.ToLocalTime().ToString("g")</td>
+                            <td>
+                                <span class="badge @(isDiagnostic ? "bg-warning text-dark" : "bg-info")">
+                                    @(isDiagnostic ? "Diagnostic" : "Repair")
+                                </span>
+                            </td>
+                            <td><strong>@item.DeviceInfo</strong></td>
+                            <td><code>@item.Serial</code></td>
+                            <td>@item.CustomerIssue</td>
+                            <td>
+                                <button class="btn btn-sm @(isMasterSelected ? "btn-primary" : "btn-secondary disabled")"
+                                        disabled="@(!isMasterSelected)" @onclick="() => AcceptOrder(item)">
+                                    @(isMasterSelected ? "Take Job" : "Select Profile First")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+@code {
+    private List<OrderQueueItemDto>? queueItems;
+    private List<MasterLookupResult> masterSearchResults = [];
+    private string masterQuery = string.Empty;
+    private Guid? selectedMasterId;
+    private string selectedMasterName = string.Empty;
+    private bool isMasterSelected = false;
+    private Timer? masterSearchTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        queueItems = await MasterService.GetOrderQueueAsync();
+    }
+
+    private void OnMasterInput(ChangeEventArgs e)
+    {
+        masterQuery = e.Value?.ToString() ?? string.Empty;
+        masterSearchTimer?.Dispose();
+
+        if (masterQuery.Length >= 2)
+        {
+            masterSearchTimer = new Timer(async _ =>
+            {
+                await InvokeAsync(async () =>
+                {
+                    masterSearchResults = await MasterService.SearchMastersAsync(masterQuery);
+                    StateHasChanged();
+                });
+            }, null, 300, Timeout.Infinite);
+        }
+        else
+        {
+            masterSearchResults.Clear();
+        }
+    }
+
+    private async Task HideMasterResults()
+    {
+        await Task.Delay(200);
+        masterSearchResults.Clear();
+        StateHasChanged();
+    }
+
+    private void SelectMaster(MasterLookupResult master)
+    {
+        selectedMasterId = master.Id;
+        selectedMasterName = master.FullName;
+        masterQuery = master.FullName;
+        isMasterSelected = true;
+        masterSearchResults.Clear();
+    }
+
+    private void ResetMaster()
+    {
+        selectedMasterId = null;
+        selectedMasterName = string.Empty;
+        masterQuery = string.Empty;
+        isMasterSelected = false;
+    }
+
+    private async Task AcceptOrder(OrderQueueItemDto item)
+    {
+        if (selectedMasterId == null) return;
+
+        try
+        {
+            await MasterService.StartWorkAsync(item.OrderId, selectedMasterId.Value, item.AssignmentTypeId);
+
+            if (item.AssignmentTypeId == NetLab.Data.MasterAssignmentType.Diagnostic.Id)
+            {
+                Navigation.NavigateTo($"/master/diagnostic/{item.OrderId}");
+            }
+            else
+            {
+                Navigation.NavigateTo($"/master/repair/{item.OrderId}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error accepting order into work.");
+        }
+    }
+
+    public void Dispose()
+    {
+        masterSearchTimer?.Dispose();
+    }
+}

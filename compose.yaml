@@ -1,0 +1,24 @@
+name: net-lab
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    user: root
+    environment:
+      - MSSQL_SA_PASSWORD=Admin123!
+      - ACCEPT_EULA=Y
+      - MSSQL_PID=Express
+    ports:
+      - "1433:1433"
+    volumes:
+      # - D:/dev-data/net-lab:/var/opt/mssql/data:rw
+      - mssql-data:/var/opt/mssql/data:rw
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Admin123! -C -b -Q 'SELECT 1'"]
+      interval: 10s
+      retries: 5
+      start_period: 30s
+      timeout: 10s
+
+volumes:
+  mssql-data:
