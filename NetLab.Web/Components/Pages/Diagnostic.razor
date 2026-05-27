@@ -1,0 +1,237 @@
+@page "/master/diagnostic/{OrderId:guid}"
+@using NetLab.Data
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+@using NetLab.Web.Components.Shared
+
+@inject DiagnosticService DiagnosticService
+@inject NavigationManager Navigation
+@inject MasterSession Session
+
+<div class="container-fluid max-width-lg my-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>Diagnostics Panel</h3>
+        <button class="btn btn-sm btn-outline-secondary shadow-sm" @onclick="GoBack">↩ Back to Queue</button>
+    </div>
+
+    @if (orderData == null)
+    {
+        <p><em>Loading order data...</em></p>
+    }
+    else
+    {
+        <div class="card mb-4 border-start border-4 border-warning shadow-sm">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <p class="mb-1"><strong>Device Specification:</strong> <span
+                            class="text-dark fw-bold">@orderData.DeviceInfo</span></p>
+                            <p class="mb-0"><strong>Serial Number:</strong> <code>@orderData.Serial</code></p>
+                        </div>
+                        <div class="col-md-6 border-start-md">
+                            <span class="text-danger small fw-bold d-block">Reported Issue (From Customer Account):</span>
+                            <p class="mb-0 text-secondary">@orderData.CustomerIssue</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @if (orderData.DiagnosticStatusId == DiagnosticStatus.InProcess.Id)
+            {
+                <div class="card mb-4 border border-primary shadow-sm bg-light">
+                    <div class="card-body">
+                        <h5 class="card-title text-primary">Register New Discovered Issue</h5>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-10">
+                                <label class="form-label small text-muted fw-bold">Technical Breakdown Description</label>
+                                <textarea @bind="newIssueDescription" class="form-control" rows="2"
+                                          placeholder="Describe the identified breakdown here to open operations list..."></textarea>
+                            </div>
+                            <div class="col-md-2">
+                                <button type="button" class="btn btn-primary w-100 py-3 fw-bold" @onclick="SubmitNewIssueAsync">
+                                    Register Issue
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @foreach (var issue in orderData.ExistingIssues)
+                {
+                    <DiagnosticIssueCard @key="issue.IssueId" Issue="@issue" OnDataChanged="RefreshDataAsync" />
+                }
+
+                <hr class="my-4" />
+                <div class="d-flex justify-content-between align-items-center mt-3 bg-white p-3 rounded border shadow-sm">
+                    <h4 class="m-0">Current Live Total: <span class="text-success fw-bold">@GetLiveTotal().ToString("C")</span></h4>
+                    <button type="button" class="btn btn-success btn-lg px-5 shadow-sm fw-bold" @onclick="OpenConfirmation">
+                        Finish Diagnostics
+                    </button>
+                </div>
+
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger mt-3 shadow-sm d-flex justify-content-between align-items-center animate-fade-in">
+                        <span>⚠ <strong>Validation Error:</strong> @errorMessage</span>
+                        <button type="button" class="btn-close" @onclick="() => errorMessage = null" title="Dismiss"></button>
+                    </div>
+                }
+
+                @if (showConfirmModal)
+                {
+                    <div class="modal fade show d-block" style="background: rgba(0,0,0,0.5);" tabindex="-1">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content shadow-lg">
+                                <div class="modal-header bg-light">
+                                    <h5 class="modal-title">Confirm Completion</h5>
+                                    <button type="button" class="btn-close" @onclick="CloseConfirmation"></button>
+                                </div>
+                                <div class="modal-body py-4">
+                                    @if (orderData.ExistingIssues.Count == 0)
+                                    {
+                                        <div class="text-center text-warning mb-3">
+                                            <span class="fs-1">🔍</span>
+                                        </div>
+                                        <p class="fs-5 text-center mb-0">
+                                            You haven't registered <strong>any issues</strong>. The device will be marked as
+                                            <span class="text-success fw-bold">fully functional</span> and sent to the cashier for pickup.
+                                            Do you want to continue?
+                                        </p>
+                                    }
+                                    else
+                                    {
+                                        <p class="fs-5 text-center mb-0">
+                                            Do you want to save the diagnostic results? The list of defects and operations will be saved,
+                                            and the order will move to the customer cost approval stage.
+                                        </p>
+                                    }
+                                </div>
+                                <div class="modal-footer bg-light">
+                                    <button type="button" class="btn btn-secondary" @onclick="CloseConfirmation">Cancel</button>
+                                    <button type="button" class="btn btn-success fw-bold" @onclick="ConfirmAndFinalizeAsync">Yes,
+                                        Complete</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                }
+                else if (orderData.OrderStatusId == OrderStatus.AwaitingResponse.Id)
+                {
+                    <CustomerApprovalHub ShowMasterOption="@Session.IsMasterSelected" OnDecision="HandleDecisionAsync" />
+                }
+                else
+                {
+                    <div class="alert alert-secondary mt-4 shadow-sm">
+                        ℹ️ This device has already passed diagnostics and no longer requires any active tasks on this page.
+                    </div>
+                }
+            }
+        </div>
+
+@code {
+    [Parameter] public Guid OrderId { get; set; }
+
+    private DiagnosticPageDataDto? orderData;
+    private string newIssueDescription = string.Empty;
+    private bool showConfirmModal = false;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshDataAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Session.InitializeAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshDataAsync()
+    {
+        orderData = await DiagnosticService.GetDiagnosticDataAsync(OrderId);
+        if (orderData == null) GoBack();
+    }
+
+    private async Task SubmitNewIssueAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newIssueDescription)) return;
+
+        await DiagnosticService.AddIssueAsync(OrderId, newIssueDescription);
+
+        newIssueDescription = string.Empty;
+        await RefreshDataAsync();
+    }
+
+    private decimal GetLiveTotal()
+    {
+        return orderData?.ExistingIssues.Sum(i => i.Operations.Sum(o => o.Price)) ?? 0;
+    }
+
+    private async Task HandleDecisionAsync(CustomerApprovalHub.ApprovalResult result)
+    {
+        if (result == CustomerApprovalHub.ApprovalResult.ApprovedByMaster)
+        {
+            await DiagnosticService.ProcessCustomerDecisionAsync(OrderId, isApproved: true, targetMasterId: Session.MasterId);
+            Navigation.NavigateTo($"/master/repair/{OrderId}");
+        }
+        else if (result == CustomerApprovalHub.ApprovalResult.ApprovedToPool)
+        {
+            await DiagnosticService.ProcessCustomerDecisionAsync(OrderId, isApproved: true, targetMasterId: null);
+            GoBack();
+        }
+        else if (result == CustomerApprovalHub.ApprovalResult.Declined)
+        {
+            await DiagnosticService.ProcessCustomerDecisionAsync(OrderId, isApproved: false, targetMasterId: null);
+            GoBack();
+        }
+    }
+
+    private void GoBack()
+    {
+        if (Session.IsMasterSelected)
+        {
+            Navigation.NavigateTo("/master/queue");
+        }
+        else
+        {
+            Navigation.NavigateTo("/reception/queue");
+        }
+    }
+
+    private void OpenConfirmation()
+    {
+        errorMessage = null;
+        showConfirmModal = true;
+    }
+
+    private void CloseConfirmation()
+    {
+        showConfirmModal = false;
+    }
+
+    private async Task ConfirmAndFinalizeAsync()
+    {
+        showConfirmModal = false;
+        errorMessage = null;
+
+        try
+        {
+            await DiagnosticService.FinalizeDiagnosticStepAsync(OrderId);
+            await RefreshDataAsync();
+            StateHasChanged();
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (Exception)
+        {
+            errorMessage = "Something went wrong.";
+        }
+    }
+}

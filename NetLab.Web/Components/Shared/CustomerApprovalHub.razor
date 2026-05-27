@@ -1,0 +1,40 @@
+<div class="card shadow-sm border-info mt-4 animate-fade-in">
+    <div class="card-body text-center p-5">
+        <h3 class="text-info mb-3">📞 Awaiting Customer Approval</h3>
+        <p class="text-muted mb-4 fs-5">
+            The technical check is complete. Please contact the client now to announce the diagnostics report and total amount.
+        </p>
+
+        <div class="d-flex justify-content-center flex-wrap gap-3">
+            @if (ShowMasterOption)
+            {
+                <button type="button" class="btn btn-primary btn-lg px-4 shadow-sm fw-bold" 
+                        @onclick="() => OnDecision.InvokeAsync(ApprovalResult.ApprovedByMaster)">
+                    Approved & Start Repair Now
+                </button>
+            }
+
+            <button type="button" class="btn btn-success btn-lg px-4 shadow-sm fw-bold" 
+                    @onclick="() => OnDecision.InvokeAsync(ApprovalResult.ApprovedToPool)">
+                Approved (Send to Pool)
+            </button>
+            
+            <button type="button" class="btn btn-danger btn-lg px-4 shadow-sm fw-bold" 
+                    @onclick="() => OnDecision.InvokeAsync(ApprovalResult.Declined)">
+                Customer Refused (Return As-Is)
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public bool ShowMasterOption { get; set; }
+    [Parameter] public EventCallback<ApprovalResult> OnDecision { get; set; }
+
+    public enum ApprovalResult
+    {
+        ApprovedByMaster,
+        ApprovedToPool,
+        Declined
+    }
+}

@@ -29,7 +29,28 @@
                 }
                 else if (Item.OrderStatusId == OrderStatus.ReadyForPickup.Id)
                 {
-                    <span class="badge bg-success mb-1 d-inline-block">Ready For Pickup</span>
+                    @if (Item.RepairStatusId == RepairStatus.Repaired.Id)
+                    {
+                        <span class="badge bg-success mb-1 d-inline-block">
+                            Repaired successfully
+                        </span>
+                    }
+                    else if (Item.RepairStatusId == RepairStatus.Declined.Id)
+                    {
+                        <span class="badge bg-danger mb-1 d-inline-block">
+                            Return As-Is
+                        </span>
+                    }
+                    else if (Item.DiagnosticStatusId == DiagnosticStatus.NoIssuesFound.Id)
+                    {
+                        <span class="badge bg-info mb-1 d-inline-block">
+                            No Issues Found
+                        </span>
+                    }
+                }
+                else if (Item.OrderStatusId == OrderStatus.AwaitingResponse.Id)
+                {
+                    <span class="badge bg-secondary mb-1 d-inline-block">Awaiting Call Response</span>
                 }
                 else
                 {
@@ -51,8 +72,17 @@
             </div>
 
             <div class="col-md-1 text-md-end">
-                <span class="text-muted small d-block">Amount:</span>
-                <span class="fw-bold text-success d-block mb-1">@Item.TotalAmount.ToString("C")</span>
+                @*
+                CUSTOMER MIGHT BE A BAD PERSON AND MIGHT TAKE THEIR DEVICE WHEN IT IS BEING REPAIRED
+                I ASSUME IT NEVER HAPPENS AND ALL MY CUSTOMERS ARE COOL GUYS
+                 *@
+                @if (@Item.OrderStatusId == OrderStatus.ReadyForPickup.Id && @Item.RepairStatusId ==
+                RepairStatus.Repaired.Id)
+                {
+                    <span class="text-muted small d-block">Amount:</span>
+                    <span class="fw-bold text-success d-block mb-1">@Item.TotalAmount.ToString("C")</span>
+
+                }
                 @ActionContent
             </div>
 

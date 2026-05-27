@@ -1,0 +1,94 @@
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+
+@inject DiagnosticService DiagnosticService
+@inject SearchService SearchService
+
+<div class="card mb-4 shadow-sm border-0 bg-light">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-bold text-dark">Identified Issue</span>
+        <button type="button" class="btn btn-sm btn-outline-danger shadow-sm" @onclick="RemoveIssueAsync">
+            ✕ Remove Issue From DB
+        </button>
+    </div>
+    <div class="card-body">
+        <div class="mb-3">
+            <label class="form-label small text-muted fw-bold">Technical Description (Saved)</label>
+            <textarea class="form-control" rows="2" readonly disabled>@Issue.Description</textarea>
+        </div>
+
+        <div class="table-responsive" style="overflow: visible;">
+            <table class="table table-sm align-middle bg-white border mb-0" style="overflow: visible;">
+                <thead class="table-secondary">
+                    <tr>
+                        <th>Operation / Part</th>
+                        <th style="width: 150px;">Price (₴)</th>
+                        <th>Internal Note</th>
+                        <th style="width: 120px;" class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var op in Issue.Operations)
+                    {
+                        <DiagnosticOperationRow @key="op.OperationId" Operation="@op" OnDataChanged="NotifyParentAsync" />
+                    }
+
+                    <tr class="table-warning border-top-2">
+                        <td style="position: relative;">
+                            <SearchableAutocomplete TItem="LookupSearchResult"
+                                                    Placeholder="Enter new or select operation..." @bind-Value="newOpForm.OperationTypeName"
+                                                    SearchMethod="SearchService.SearchOperationTypesAsync"
+                                                    OnItemSelected="t => { newOpForm.OperationTypeName = t.Name; }" MinSearchLength="2">
+                                <ItemTemplate Context="t">
+                                    <HighlightedText Text="@t.Name" Query="@newOpForm.OperationTypeName" />
+                                </ItemTemplate>
+                            </SearchableAutocomplete>
+                        </td>
+                        <td>
+                            <input type="number" @bind="newOpForm.Price" class="form-control form-control-sm"
+                                   placeholder="Price" />
+                        </td>
+                        <td>
+                            <input type="text" @bind="newOpForm.Note" class="form-control form-control-sm"
+                                   placeholder="Optional note..." />
+                        </td>
+                        <td class="text-end">
+                            <button type="button" class="btn btn-sm btn-primary px-3 fw-bold w-100"
+                                    @onclick="SubmitOperationAsync">
+                                Add
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DbIssueDto Issue { get; set; } = null!;
+    [Parameter] public EventCallback OnDataChanged { get; set; }
+
+    private NewOperationFormModel newOpForm = new();
+
+    private async Task SubmitOperationAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newOpForm.OperationTypeName)) return;
+
+        await DiagnosticService.AddOperationAsync(Issue.IssueId, newOpForm.OperationTypeName, newOpForm.Price, newOpForm.Note);
+
+        newOpForm = new NewOperationFormModel();
+        await NotifyParentAsync();
+    }
+
+    private async Task RemoveIssueAsync()
+    {
+        await DiagnosticService.RemoveIssueAsync(Issue.IssueId);
+        await NotifyParentAsync();
+    }
+
+    private async Task NotifyParentAsync()
+    {
+        await OnDataChanged.InvokeAsync();
+    }
+}

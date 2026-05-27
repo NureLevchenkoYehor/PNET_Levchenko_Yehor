@@ -30,10 +30,19 @@
 
                 <ReceptionQueueItem Item="@item">
                     <ActionContent>
-                        <button class="btn btn-sm w-100 @(isReady ? "btn-success" : "btn-outline-secondary disabled")"
-                                disabled="@(!isReady)">
-                            Finalize
-                        </button>
+                        @if (item.OrderStatusId == OrderStatus.AwaitingResponse.Id)
+                        {
+                            <button class="btn btn-sm btn-info text-white"
+                                    @onclick='() => Navigation.NavigateTo($"/master/diagnostic/{item.OrderId}")'>
+                                Call
+                            </button>
+                        }
+                        else if (isReady)
+                        {
+                            <button class="btn btn-sm w-100 btn-success">
+                                Finalize
+                            </button>
+                        }
                     </ActionContent>
                 </ReceptionQueueItem>
             }

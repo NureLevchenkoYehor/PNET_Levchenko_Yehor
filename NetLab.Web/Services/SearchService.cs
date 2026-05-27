@@ -137,4 +137,18 @@ public class SearchService(IDbContextFactory<AppDbContext> dbFactory, ILogger<Se
             .Select(m => new LookupSearchResult(m.Id, m.Name))
             .ToListAsync();
     }
+
+    public async Task<List<LookupSearchResult>> SearchOperationTypesAsync(string query)
+    {
+        using var context = await _dbFactory.CreateDbContextAsync();
+
+        if (string.IsNullOrWhiteSpace(query) || query.Length < 2) return [];
+
+        return await context.OperationTypes
+            .AsNoTracking()
+            .Where(t => t.Name.Contains(query))
+            .Take(10)
+            .Select(t => new LookupSearchResult(t.Id, t.Name))
+            .ToListAsync();
+    }
 }
