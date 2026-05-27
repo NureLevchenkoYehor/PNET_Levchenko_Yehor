@@ -1,0 +1,76 @@
+@using NetLab.Web.Components.Shared
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+@inject SearchService SearchService
+
+<div class="row g-3">
+    <div class="col-md-12">
+        <SearchableAutocomplete TItem="DeviceModelSearchResult" Label="Model Name" @bind-Value="FormModel.ModelName"
+                                SearchMethod="SearchService.SearchModelsAsync" OnItemSelected="HandleModelSelected"
+                                OnItemCleared="HandleModelCleared" IsForceLocked="IsExternallyLocked" IsSelfLocked="isModelSelfLocked">
+            <ItemTemplate Context="m">
+                <HighlightedText Text="@m.Name" Query="@FormModel.ModelName" />
+                <span class="text-muted">(@m.ManufacturerName)</span>
+            </ItemTemplate>
+        </SearchableAutocomplete>
+        <ValidationMessage For="() => FormModel.ModelName" class="text-danger" />
+    </div>
+
+    <div class="col-md-6">
+        <SearchableAutocomplete TItem="LookupSearchResult" Label="Device Type" @bind-Value="FormModel.DeviceTypeName"
+                                SearchMethod="SearchService.SearchDeviceTypesAsync"
+                                OnItemSelected="t => { FormModel.DeviceTypeName = t.Name; isTypeSelfLocked = true; }"
+                                OnItemCleared="() => { FormModel.DeviceTypeName = string.Empty; isTypeSelfLocked = false; }"
+                                IsForceLocked="IsChildrenLocked" IsSelfLocked="isTypeSelfLocked">
+            <ItemTemplate Context="t">
+                <HighlightedText Text="@t.Name" Query="@FormModel.DeviceTypeName" />
+            </ItemTemplate>
+        </SearchableAutocomplete>
+        <ValidationMessage For="() => FormModel.DeviceTypeName" class="text-danger" />
+    </div>
+
+    <div class="col-md-6">
+        <SearchableAutocomplete TItem="LookupSearchResult" Label="Manufacturer" @bind-Value="FormModel.ManufacturerName"
+                                SearchMethod="SearchService.SearchManufacturersAsync"
+                                OnItemSelected="m => { FormModel.ManufacturerName = m.Name; isManufacturerSelfLocked = true; }"
+                                OnItemCleared="() => { FormModel.ManufacturerName = string.Empty; isManufacturerSelfLocked = false; }"
+                                IsForceLocked="IsChildrenLocked" IsSelfLocked="isManufacturerSelfLocked">
+            <ItemTemplate Context="m">
+                <HighlightedText Text="@m.Name" Query="@FormModel.ManufacturerName" />
+            </ItemTemplate>
+        </SearchableAutocomplete>
+        <ValidationMessage For="() => FormModel.ManufacturerName" class="text-danger" />
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IntakeFormModel FormModel { get; set; } = null!;
+    [Parameter] public bool IsExternallyLocked { get; set; }
+
+    private bool isModelSelfLocked = false;
+    private bool isTypeSelfLocked = false;
+    private bool isManufacturerSelfLocked = false;
+
+    private bool IsChildrenLocked => IsExternallyLocked || isModelSelfLocked;
+
+    public void ResetLocalLocks()
+    {
+        isModelSelfLocked = isTypeSelfLocked = isManufacturerSelfLocked = false;
+        StateHasChanged();
+    }
+
+    private void HandleModelSelected(DeviceModelSearchResult m)
+    {
+        FormModel.ModelName = m.Name;
+        FormModel.DeviceTypeName = m.DeviceTypeName;
+        FormModel.ManufacturerName = m.ManufacturerName;
+        isModelSelfLocked = true;
+        isTypeSelfLocked = isManufacturerSelfLocked = false; // Їх тепер тримає IsChildrenLocked
+    }
+
+    private void HandleModelCleared()
+    {
+        FormModel.ModelName = FormModel.DeviceTypeName = FormModel.ManufacturerName = string.Empty;
+        ResetLocalLocks();
+    }
+}

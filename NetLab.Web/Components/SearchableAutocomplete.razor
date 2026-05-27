@@ -1,0 +1,131 @@
+@typeparam TItem
+
+<div class="position-relative">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label class="form-label">@Label</label>
+    }
+    <div class="input-group">
+        <input type="text" class="form-control" placeholder="@Placeholder" value="@Value" @oninput="HandleInputAsync"
+               @onfocus="HandleFocusAsync" @onfocusout="HandleFocusOutAsync" disabled="@(IsForceLocked || IsSelfLocked)" />
+
+        @if (IsSelfLocked && !IsForceLocked)
+        {
+            <button type="button" class="btn btn-outline-danger px-3" @onclick="HandleClearAsync" title="Reset">
+                ✕
+            </button>
+        }
+    </div>
+
+    @if (showDropdown && searchResults.Any())
+    {
+        <ul class="list-group position-absolute w-100 mt-1 shadow-sm"
+            style="z-index: 1050; max-height: 200px; overflow-y: auto;">
+            @foreach (var item in searchResults)
+            {
+                <li class="list-group-item list-group-item-action" @onmousedown="() => SelectItemAsync(item)"
+                    @onmousedown:stopPropagation style="cursor: pointer;">
+                    @ItemTemplate(item)
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = string.Empty;
+    [Parameter] public string Placeholder { get; set; } = string.Empty;
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter] public Func<string, Task<List<TItem>>> SearchMethod { get; set; } = null!;
+    [Parameter] public RenderFragment<TItem> ItemTemplate { get; set; } = null!;
+
+    [Parameter] public EventCallback<TItem> OnItemSelected { get; set; }
+    [Parameter] public EventCallback OnItemCleared { get; set; }
+    [Parameter] public EventCallback<List<TItem>> OnSearchResultsUpdated { get; set; }
+
+    [Parameter] public bool IsForceLocked { get; set; }
+    [Parameter] public bool IsSelfLocked { get; set; }
+    [Parameter] public bool AutoSelectFirstOnBlur { get; set; }
+    [Parameter] public int MinSearchLength { get; set; } = 2;
+
+    private List<TItem> searchResults = new();
+    private bool showDropdown = false;
+    private Timer? searchTimer;
+    private string currentQuery = string.Empty;
+
+    private async Task HandleInputAsync(ChangeEventArgs e)
+    {
+        var newValue = e.Value?.ToString() ?? string.Empty;
+        await ValueChanged.InvokeAsync(newValue);
+
+        currentQuery = newValue;
+        searchTimer?.Dispose();
+
+        if (newValue.Length >= MinSearchLength)
+        {
+            searchTimer = new Timer(async _ =>
+            {
+                await InvokeAsync(async () =>
+                {
+                    searchResults = await SearchMethod(currentQuery);
+                    showDropdown = searchResults.Any();
+                    await OnSearchResultsUpdated.InvokeAsync(searchResults);
+                    StateHasChanged();
+                });
+            }, null, 300, Timeout.Infinite);
+        }
+        else
+        {
+            searchResults.Clear();
+            showDropdown = false;
+            await OnSearchResultsUpdated.InvokeAsync(searchResults);
+        }
+    }
+
+    private async Task HandleFocusOutAsync()
+    {
+        await Task.Delay(150);
+        if (AutoSelectFirstOnBlur && searchResults.Count == 1 && !IsSelfLocked && !IsForceLocked)
+        {
+            await SelectItemAsync(searchResults[0]);
+        }
+        showDropdown = false;
+        StateHasChanged();
+    }
+
+    private async Task SelectItemAsync(TItem item)
+    {
+        showDropdown = false;
+        searchResults.Clear();
+        await OnItemSelected.InvokeAsync(item);
+    }
+
+    private async Task HandleClearAsync()
+    {
+        await ValueChanged.InvokeAsync(string.Empty);
+        searchResults.Clear();
+        showDropdown = false;
+        await OnItemCleared.InvokeAsync();
+    }
+
+    private async Task HandleFocusAsync()
+    {
+        if (IsForceLocked || IsSelfLocked) return;
+
+        if (searchResults.Any())
+        {
+            showDropdown = true;
+        }
+        else if ((Value?.Length ?? 0) >= MinSearchLength)
+        {
+            currentQuery = Value!;
+            searchResults = await SearchMethod(currentQuery);
+            showDropdown = searchResults.Any();
+            await OnSearchResultsUpdated.InvokeAsync(searchResults);
+        }
+    }
+
+    public void Dispose() => searchTimer?.Dispose();
+}

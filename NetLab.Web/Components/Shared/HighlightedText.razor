@@ -1,0 +1,23 @@
+@if (string.IsNullOrWhiteSpace(Query))
+{
+    @Text
+}
+else
+{
+    var index = Text.IndexOf(Query, StringComparison.OrdinalIgnoreCase);
+    if (index < 0)
+    {
+        @Text
+    }
+    else
+    {
+        @Text.Substring(0, index)
+        <mark class="p-0 bg-warning">@Text.Substring(index, Query.Length)</mark>
+        @Text.Substring(index + Query.Length)
+    }
+}
+
+@code {
+    [Parameter] public string Text { get; set; } = string.Empty;
+    [Parameter] public string Query { get; set; } = string.Empty;
+}

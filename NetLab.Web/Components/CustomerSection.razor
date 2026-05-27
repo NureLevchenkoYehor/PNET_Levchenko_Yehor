@@ -1,0 +1,72 @@
+@using NetLab.Web.Components.Shared
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+@inject SearchService SearchService
+
+<div class="row g-3">
+    <h4>Customer Information</h4>
+    <div class="col-md-4">
+        <SearchableAutocomplete TItem="CustomerSearchResult" Label="Phone Number" @bind-Value="FormModel.CustomerPhone"
+                                SearchMethod="SearchService.SearchCustomersByPhoneAsync" OnItemSelected="HandleSelected"
+                                OnItemCleared="HandleCleared" OnSearchResultsUpdated="HandleResults" IsSelfLocked="isLocked"
+                                AutoSelectFirstOnBlur="true" MinSearchLength="3">
+            <ItemTemplate Context="c">
+                <HighlightedText Text="@c.Phone" Query="@FormModel.CustomerPhone" />
+                <span class="text-muted">(@c.LastName @c.FirstName)</span>
+            </ItemTemplate>
+        </SearchableAutocomplete>
+        <ValidationMessage For="() => FormModel.CustomerPhone" class="text-danger" />
+    </div>
+
+    <div class="col-md-4">
+        <label class="form-label">First Name</label>
+        <InputText @bind-Value="FormModel.CustomerFirstName" placeholder="@ghostFirstName" class="form-control"
+                   disabled="@isLocked" />
+        <ValidationMessage For="() => FormModel.CustomerFirstName" class="text-danger" />
+    </div>
+
+    <div class="col-md-4">
+        <label class="form-label">Last Name</label>
+        <InputText @bind-Value="FormModel.CustomerLastName" placeholder="@ghostLastName" class="form-control"
+                   disabled="@isLocked" />
+        <ValidationMessage For="() => FormModel.CustomerLastName" class="text-danger" />
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IntakeFormModel FormModel { get; set; } = null!;
+
+    private bool isLocked = false;
+    private string ghostFirstName = string.Empty;
+    private string ghostLastName = string.Empty;
+
+    private void HandleResults(List<CustomerSearchResult> results)
+    {
+        if (results.Count == 1 && !isLocked)
+        {
+            ghostFirstName = results[0].FirstName;
+            ghostLastName = results[0].LastName;
+        }
+        else
+        {
+            ghostFirstName = string.Empty;
+            ghostLastName = string.Empty;
+        }
+    }
+
+    private void HandleSelected(CustomerSearchResult c)
+    {
+        FormModel.CustomerPhone = c.Phone;
+        FormModel.CustomerFirstName = c.FirstName;
+        FormModel.CustomerLastName = c.LastName;
+        ghostFirstName = ghostLastName = string.Empty;
+        isLocked = true;
+    }
+
+    private void HandleCleared()
+    {
+        FormModel.CustomerPhone = FormModel.CustomerFirstName = FormModel.CustomerLastName = string.Empty;
+        ghostFirstName = ghostLastName = string.Empty;
+        isLocked = false;
+    }
+}

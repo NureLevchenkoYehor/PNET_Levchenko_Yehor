@@ -1,0 +1,46 @@
+@using NetLab.Web.Components.Shared
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+@inject SearchService SearchService
+
+<div class="row g-3">
+    <h4>Device Specification</h4>
+    <div class="col-md-12">
+        <SearchableAutocomplete TItem="DeviceSearchResult" Label="Serial Number" @bind-Value="FormModel.SerialNumber"
+                                SearchMethod="SearchService.SearchDevicesBySerialAsync" OnItemSelected="HandleSelected"
+                                OnItemCleared="HandleCleared" IsSelfLocked="isDeviceLocked" MinSearchLength="3">
+            <ItemTemplate Context="d">
+                <HighlightedText Text="@d.Serial" Query="@FormModel.SerialNumber" />
+                <span class="text-muted">@d.ModelName (@d.ManufacturerName)</span>
+            </ItemTemplate>
+        </SearchableAutocomplete>
+        <ValidationMessage For="() => FormModel.SerialNumber" class="text-danger" />
+    </div>
+
+    <div class="col-md-12">
+        <ModelSection @ref="modelSection" FormModel="FormModel" IsExternallyLocked="isDeviceLocked" />
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IntakeFormModel FormModel { get; set; } = null!;
+
+    private ModelSection? modelSection;
+    private bool isDeviceLocked = false;
+
+    private void HandleSelected(DeviceSearchResult d)
+    {
+        FormModel.SerialNumber = d.Serial;
+        FormModel.ModelName = d.ModelName;
+        FormModel.DeviceTypeName = d.DeviceTypeName;
+        FormModel.ManufacturerName = d.ManufacturerName;
+        isDeviceLocked = true;
+    }
+
+    private void HandleCleared()
+    {
+        FormModel.SerialNumber = FormModel.ModelName = FormModel.DeviceTypeName = FormModel.ManufacturerName = string.Empty;
+        isDeviceLocked = false;
+        modelSection?.ResetLocalLocks();
+    }
+}

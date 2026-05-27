@@ -1,565 +1,86 @@
 @page "/order/intake"
+@using NetLab.Web.Components
 @using NetLab.Web.Data
 @using NetLab.Web.Services
-@implements IDisposable
 
 @inject OrderService OrderService
-@inject SearchService SearchService
 @inject ILogger<DeviceIntake> Logger
 
-<h3>Device Intake Form</h3>
+<div class="container max-width-md my-4">
+    <h3>Device Intake Form</h3>
 
-<EditForm Model="@formModel" OnValidSubmit="HandleSubmit" FormName="DeviceIntakeForm">
-    <DataAnnotationsValidator />
+    <EditForm Model="@formModel" OnValidSubmit="HandleSubmit" FormName="DeviceIntakeForm">
+        <DataAnnotationsValidator />
 
-    <div class="row g-3">
-        <h4>Customer Information</h4>
-
-        <div class="col-md-4 position-relative">
-            <label class="form-label">Phone Number</label>
-            <input type="text" value="@formModel.CustomerPhone" @oninput="OnPhoneInput"
-                   @onfocusout="HideCustomerResults" class="form-control" disabled="@isCustomerSelected" />
-            <ValidationMessage For="() => formModel.CustomerPhone" class="text-danger" />
-
-            @if (searchResults.Count > 0)
-            {
-                <ul class="list-group position-absolute w-100 mt-1"
-                    style="z-index: 1050; max-height: 200px; overflow-y: auto;">
-                    @foreach (var customer in searchResults)
-                    {
-                        <li class="list-group-item list-group-item-action" @onclick="() => SelectCustomer(customer)"
-                            style="cursor: pointer;">
-                            @((MarkupString)HighlightMatch(customer.Phone, formModel.CustomerPhone))
-                            <span class="text-muted">(@customer.LastName @customer.FirstName)</span>
-                        </li>
-                    }
-                </ul>
-            }
-        </div>
-
-        <div class="col-md-4">
-            <label class="form-label">First Name</label>
-            <InputText @bind-Value="formModel.CustomerFirstName" placeholder="@ghostFirstName" class="form-control"
-                       disabled="@isCustomerSelected" />
-            <ValidationMessage For="() => formModel.CustomerFirstName" class="text-danger" />
-        </div>
-
-        <div class="col-md-4">
-            <label class="form-label">Last Name</label>
-            <InputText @bind-Value="formModel.CustomerLastName" placeholder="@ghostLastName" class="form-control"
-                       disabled="@isCustomerSelected" />
-            <ValidationMessage For="() => formModel.CustomerLastName" class="text-danger" />
-        </div>
-
-        @if (isCustomerSelected)
-        {
-            <div class="col-12 m-0">
-                <button type="button" class="btn btn-sm btn-secondary" @onclick="ClearCustomerSelection">Change Customer
-                    (Reset)</button>
-                </div>
-            }
-
-            <hr />
-
-            <h4>Device Specification</h4>
-
-            <div class="col-md-6 position-relative">
-                <label class="form-label">Serial Number</label>
-                <input type="text" value="@formModel.SerialNumber" @oninput="OnSerialInput" @onfocusout="HideDeviceResults"
-                       class="form-control" disabled="@isDeviceSelected" />
-                <ValidationMessage For="() => formModel.SerialNumber" class="text-danger" />
-
-                @if (deviceSearchResults.Count > 0)
-                {
-                    <ul class="list-group position-absolute w-100 mt-1"
-                        style="z-index: 1050; max-height: 200px; overflow-y: auto;">
-                        @foreach (var device in deviceSearchResults)
-                        {
-                            <li class="list-group-item list-group-item-action" @onclick="() => SelectDevice(device)"
-                                style="cursor: pointer;">
-                                @((MarkupString)HighlightMatch(device.Serial, formModel.SerialNumber))
-                                <span class="text-muted">@device.ModelName (@device.ManufacturerName)</span>
-                            </li>
-                        }
-                    </ul>
-                }
-            </div>
-
-            <div class="col-md-6 position-relative">
-                <label class="form-label">Model Name</label>
-                <input type="text" value="@formModel.ModelName" @oninput="OnModelInput" @onfocusout="HideModelResults"
-                       class="form-control"
-                       disabled="@(isDeviceSelected || isModelSelected || string.IsNullOrWhiteSpace(formModel.SerialNumber))" />
-                <ValidationMessage For="() => formModel.ModelName" class="text-danger" />
-
-                @if (modelSearchResults.Count > 0)
-                {
-                    <ul class="list-group position-absolute w-100 mt-1"
-                        style="z-index: 1040; max-height: 200px; overflow-y: auto;">
-                        @foreach (var model in modelSearchResults)
-                        {
-                            <li class="list-group-item list-group-item-action" @onclick="() => SelectModel(model)"
-                                style="cursor: pointer;">
-                                @((MarkupString)HighlightMatch(model.Name, formModel.ModelName))
-                                <span class="text-muted">(@model.ManufacturerName)</span>
-                            </li>
-                        }
-                    </ul>
-                }
-                @if (isModelSelected && !isDeviceSelected)
-                {
-                    <button type="button" class="btn btn-link p-0 text-decoration-none text-danger btn-sm mt-1"
-                            @onclick="ClearModelSelection">Reset Model</button>
-                }
-            </div>
-
-            <div class="col-md-6 position-relative">
-                <label class="form-label">Device Type</label>
-                <input type="text" value="@formModel.DeviceTypeName" @oninput="OnDeviceTypeInput"
-                       @onfocusout="HideTypeResults" class="form-control"
-                       disabled="@(isDeviceSelected || isTypeSelected || string.IsNullOrWhiteSpace(formModel.ModelName))" />
-                <ValidationMessage For="() => formModel.DeviceTypeName" class="text-danger" />
-
-                @if (typeSearchResults.Count > 0)
-                {
-                    <ul class="list-group position-absolute w-100 mt-1"
-                        style="z-index: 1030; max-height: 200px; overflow-y: auto;">
-                        @foreach (var type in typeSearchResults)
-                        {
-                            <li class="list-group-item list-group-item-action" @onclick="() => SelectDeviceType(type)"
-                                style="cursor: pointer;">
-                                @((MarkupString)HighlightMatch(type.Name, formModel.DeviceTypeName))
-                            </li>
-                        }
-                    </ul>
-                }
-                @if (isTypeSelected && !isDeviceSelected && !isModelSelected)
-                {
-                    <button type="button" class="btn btn-link p-0 text-decoration-none text-danger btn-sm mt-1"
-                            @onclick="ClearDeviceTypeSelection">Reset Type</button>
-                }
-            </div>
-
-            <div class="col-md-6 position-relative">
-                <label class="form-label">Manufacturer</label>
-                <input type="text" value="@formModel.ManufacturerName" @oninput="OnManufacturerInput"
-                       @onfocusout="HideManufacturerResults" class="form-control"
-                       disabled="@(isDeviceSelected || isManufacturerSelected || string.IsNullOrWhiteSpace(formModel.ModelName))" />
-                <ValidationMessage For="() => formModel.ManufacturerName" class="text-danger" />
-
-                @if (manufacturerSearchResults.Count > 0)
-                {
-                    <ul class="list-group position-absolute w-100 mt-1"
-                        style="z-index: 1020; max-height: 200px; overflow-y: auto;">
-                        @foreach (var man in manufacturerSearchResults)
-                        {
-                            <li class="list-group-item list-group-item-action" @onclick="() => SelectManufacturer(man)"
-                                style="cursor: pointer;">
-                                @((MarkupString)HighlightMatch(man.Name, formModel.ManufacturerName))
-                            </li>
-                        }
-                    </ul>
-                }
-                @if (isManufacturerSelected && !isDeviceSelected && !isModelSelected)
-                {
-                    <button type="button" class="btn btn-link p-0 text-decoration-none text-danger btn-sm mt-1"
-                            @onclick="ClearManufacturerSelection">Reset Manufacturer</button>
-                }
-            </div>
-
-            @if (isDeviceSelected)
-            {
-                <div class="col-12 m-0">
-                    <button type="button" class="btn btn-sm btn-secondary" @onclick="ClearDeviceSelection">Change Device
-                        (Reset)</button>
-                    </div>
-                }
+        <div class="card shadow-sm p-4 mt-3">
+            <div class="row g-4">
 
                 <div class="col-12">
-                    <label class="form-label">Customer Issue Description</label>
-                    <InputTextArea @bind-Value="formModel.CustomerIssue" class="form-control" rows="3" />
+                    <CustomerSection FormModel="@formModel" />
+                </div>
+
+                <div class="col-12">
+                    <hr />
+                </div>
+
+                <div class="col-12">
+                    <DeviceSection FormModel="@formModel" />
+                </div>
+
+                <div class="col-12">
+                    <hr />
+                </div>
+
+                <div class="col-12">
+                    <label class="form-label font-weight-bold">Customer Issue Description</label>
+                    <InputTextArea @bind-Value="formModel.CustomerIssue" class="form-control" rows="3"
+                                   placeholder="The problem, as described by the client..." />
                     <ValidationMessage For="() => formModel.CustomerIssue" class="text-danger" />
                 </div>
 
-                <div class="col-12 mt-4">
-                    <button type="submit" class="btn btn-primary">Register Order</button>
+                <div class="col-12 mt-4 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary px-5">Register Order</button>
                 </div>
             </div>
-        </EditForm>
+        </div>
+    </EditForm>
 
-        @if (!string.IsNullOrEmpty(statusMessage))
-        {
-            <div class="alert alert-info mt-3">@statusMessage</div>
-        }
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="alert alert-info mt-3">@statusMessage</div>
+    }
+</div>
 
 @code {
     private IntakeFormModel formModel = new();
-    private List<CustomerSearchResult> searchResults = [];
-    private List<DeviceSearchResult> deviceSearchResults = [];
-    private List<DeviceModelSearchResult> modelSearchResults = [];
-    private List<LookupSearchResult> typeSearchResults = [];
-    private List<LookupSearchResult> manufacturerSearchResults = [];
     private string? statusMessage;
-
-    private bool isCustomerSelected = false;
-    private bool isDeviceSelected = false;
-    private bool isModelSelected = false;
-    private bool isTypeSelected = false;
-    private bool isManufacturerSelected = false;
-
-    // Поля для реалізації "привидів" (ghost placeholders)
-    private string ghostFirstName = string.Empty;
-    private string ghostLastName = string.Empty;
-
-    private Timer? customerSearchTimer;
-    private Timer? deviceSearchTimer;
-    private Timer? modelSearchTimer;
-    private Timer? typeSearchTimer;
-    private Timer? manufacturerSearchTimer;
-
-    public void Dispose()
-    {
-        customerSearchTimer?.Dispose();
-        deviceSearchTimer?.Dispose();
-        modelSearchTimer?.Dispose();
-        typeSearchTimer?.Dispose();
-        manufacturerSearchTimer?.Dispose();
-    }
-
-    private async Task HideCustomerResults()
-    {
-        await Task.Delay(200);
-        // Якщо знайдено лише 1 результат і фокус втрачено — автоматично застосовуємо його
-        if (searchResults.Count == 1 && !isCustomerSelected)
-        {
-            SelectCustomer(searchResults[0]);
-        }
-        searchResults.Clear();
-        StateHasChanged();
-    }
-
-    private async Task HideDeviceResults() { await Task.Delay(200); deviceSearchResults.Clear(); }
-    private async Task HideModelResults() { await Task.Delay(200); modelSearchResults.Clear(); }
-    private async Task HideTypeResults() { await Task.Delay(200); typeSearchResults.Clear(); }
-    private async Task HideManufacturerResults() { await Task.Delay(200); manufacturerSearchResults.Clear(); }
-
-    private void OnPhoneInput(ChangeEventArgs e)
-    {
-        formModel.CustomerPhone = e.Value?.ToString() ?? string.Empty;
-        customerSearchTimer?.Dispose();
-
-        // Очищаємо привидів при зміні тексту
-        ghostFirstName = string.Empty;
-        ghostLastName = string.Empty;
-
-        if (formModel.CustomerPhone.Length >= 3)
-        {
-            customerSearchTimer = new Timer(async _ =>
-            {
-                await InvokeAsync(async () =>
-                {
-                    searchResults = await SearchService.SearchCustomersByPhoneAsync(formModel.CustomerPhone);
-
-                    // Якщо маємо єдиний результат — виставляємо привидів
-                    if (searchResults.Count == 1)
-                    {
-                        ghostFirstName = searchResults[0].FirstName;
-                        ghostLastName = searchResults[0].LastName;
-                    }
-                    StateHasChanged();
-                });
-            }, null, 100, Timeout.Infinite);
-        }
-        else
-        {
-            searchResults.Clear();
-        }
-    }
-
-    private void OnSerialInput(ChangeEventArgs e)
-    {
-        formModel.SerialNumber = e.Value?.ToString() ?? string.Empty;
-        deviceSearchTimer?.Dispose();
-
-        // Якщо серійник стерли — очищаємо залежне незаблоковане поле моделі
-        if (string.IsNullOrWhiteSpace(formModel.SerialNumber) && !isModelSelected)
-        {
-            formModel.ModelName = string.Empty;
-            formModel.DeviceTypeName = string.Empty;
-            formModel.ManufacturerName = string.Empty;
-        }
-
-        if (formModel.SerialNumber.Length >= 3)
-        {
-            deviceSearchTimer = new Timer(async _ =>
-            {
-                await InvokeAsync(async () =>
-                {
-                    deviceSearchResults = await SearchService.SearchDevicesBySerialAsync(formModel.SerialNumber);
-                    StateHasChanged();
-                });
-            }, null, 100, Timeout.Infinite);
-        }
-        else
-        {
-            deviceSearchResults.Clear();
-        }
-    }
-
-    private void OnModelInput(ChangeEventArgs e)
-    {
-        formModel.ModelName = e.Value?.ToString() ?? string.Empty;
-        modelSearchTimer?.Dispose();
-
-        // Якщо модель стерли — очищаємо залежні типи та бренди
-        if (string.IsNullOrWhiteSpace(formModel.ModelName))
-        {
-            if (!isTypeSelected) formModel.DeviceTypeName = string.Empty;
-            if (!isManufacturerSelected) formModel.ManufacturerName = string.Empty;
-        }
-
-        if (formModel.ModelName.Length >= 2)
-        {
-            modelSearchTimer = new Timer(async _ =>
-            {
-                await InvokeAsync(async () =>
-                {
-                    modelSearchResults = await SearchService.SearchModelsAsync(formModel.ModelName);
-                    StateHasChanged();
-                });
-            }, null, 100, Timeout.Infinite);
-        }
-        else
-        {
-            modelSearchResults.Clear();
-        }
-    }
-
-    private void OnDeviceTypeInput(ChangeEventArgs e)
-    {
-        formModel.DeviceTypeName = e.Value?.ToString() ?? string.Empty;
-        typeSearchTimer?.Dispose();
-
-        if (formModel.DeviceTypeName.Length >= 2)
-        {
-            typeSearchTimer = new Timer(async _ =>
-            {
-                await InvokeAsync(async () =>
-                {
-                    typeSearchResults = await SearchService.SearchDeviceTypesAsync(formModel.DeviceTypeName);
-                    StateHasChanged();
-                });
-            }, null, 100, Timeout.Infinite);
-        }
-        else
-        {
-            typeSearchResults.Clear();
-        }
-    }
-
-    private void OnManufacturerInput(ChangeEventArgs e)
-    {
-        formModel.ManufacturerName = e.Value?.ToString() ?? string.Empty;
-        manufacturerSearchTimer?.Dispose();
-
-        if (formModel.ManufacturerName.Length >= 2)
-        {
-            manufacturerSearchTimer = new Timer(async _ =>
-            {
-                await InvokeAsync(async () =>
-                {
-                    manufacturerSearchResults = await SearchService.SearchManufacturersAsync(formModel.ManufacturerName);
-                    StateHasChanged();
-                });
-            }, null, 100, Timeout.Infinite);
-        }
-        else
-        {
-            manufacturerSearchResults.Clear();
-        }
-    }
-
-    private void SelectCustomer(CustomerSearchResult customer)
-    {
-        formModel.CustomerPhone = customer.Phone;
-        formModel.CustomerFirstName = customer.FirstName;
-        formModel.CustomerLastName = customer.LastName;
-
-        ghostFirstName = string.Empty;
-        ghostLastName = string.Empty;
-        isCustomerSelected = true;
-        searchResults.Clear();
-    }
-
-    private void SelectDevice(DeviceSearchResult device)
-    {
-        formModel.SerialNumber = device.Serial;
-        formModel.ModelName = device.ModelName;
-        formModel.DeviceTypeName = device.DeviceTypeName;
-        formModel.ManufacturerName = device.ManufacturerName;
-
-        isDeviceSelected = true;
-        deviceSearchResults.Clear();
-    }
-
-    private void SelectModel(DeviceModelSearchResult model)
-    {
-        formModel.ModelName = model.Name;
-        formModel.DeviceTypeName = model.DeviceTypeName;
-        formModel.ManufacturerName = model.ManufacturerName;
-
-        isModelSelected = true;
-        isTypeSelected = true;
-        isManufacturerSelected = true;
-
-        modelSearchResults.Clear();
-    }
-
-    private void SelectDeviceType(LookupSearchResult type)
-    {
-        formModel.DeviceTypeName = type.Name;
-        isTypeSelected = true;
-        typeSearchResults.Clear();
-    }
-
-    private void SelectManufacturer(LookupSearchResult man)
-    {
-        formModel.ManufacturerName = man.Name;
-        isManufacturerSelected = true;
-        manufacturerSearchResults.Clear();
-    }
-
-    private void ClearCustomerSelection()
-    {
-        formModel.CustomerPhone = string.Empty;
-        formModel.CustomerFirstName = string.Empty;
-        formModel.CustomerLastName = string.Empty;
-        ghostFirstName = string.Empty;
-        ghostLastName = string.Empty;
-        isCustomerSelected = false;
-    }
-
-    private void ClearModelSelection()
-    {
-        formModel.ModelName = string.Empty;
-        formModel.DeviceTypeName = string.Empty;
-        formModel.ManufacturerName = string.Empty;
-
-        isModelSelected = false;
-        isTypeSelected = false;
-        isManufacturerSelected = false;
-
-        modelSearchResults.Clear();
-    }
-
-    private void ClearDeviceTypeSelection()
-    {
-        formModel.DeviceTypeName = string.Empty;
-        isTypeSelected = false;
-        typeSearchResults.Clear();
-    }
-
-    private void ClearManufacturerSelection()
-    {
-        formModel.ManufacturerName = string.Empty;
-        isManufacturerSelected = false;
-        manufacturerSearchResults.Clear();
-    }
-
-    private void ClearDeviceSelection()
-    {
-        formModel.SerialNumber = string.Empty;
-        formModel.ModelName = string.Empty;
-        formModel.DeviceTypeName = string.Empty;
-        formModel.ManufacturerName = string.Empty;
-
-        isDeviceSelected = false;
-        isModelSelected = false;
-        isTypeSelected = false;
-        isManufacturerSelected = false;
-
-        deviceSearchResults.Clear();
-        modelSearchResults.Clear();
-        typeSearchResults.Clear();
-        manufacturerSearchResults.Clear();
-    }
-
-    private string HighlightMatch(string text, string query)
-    {
-        if (string.IsNullOrWhiteSpace(query)) return text;
-        int index = text.IndexOf(query, StringComparison.OrdinalIgnoreCase);
-        if (index < 0) return text;
-        return text.Substring(0, index) +
-               $"<mark class=\"p-0 bg-warning\">{text.Substring(index, query.Length)}</mark>" +
-               text.Substring(index + query.Length);
-    }
 
     private async Task HandleSubmit()
     {
         statusMessage = "Processing...";
+
         var dto = new OrderRegistrationDto(
-            formModel.CustomerIssue,
-            formModel.CustomerPhone,
-            formModel.CustomerFirstName,
-            formModel.CustomerLastName,
-            formModel.SerialNumber,
-            formModel.ModelName,
-            formModel.DeviceTypeName,
-            formModel.ManufacturerName
-        );
+                    formModel.CustomerIssue,
+                    formModel.CustomerPhone,
+                    formModel.CustomerFirstName,
+                    formModel.CustomerLastName,
+                    formModel.SerialNumber,
+                    formModel.ModelName,
+                    formModel.DeviceTypeName,
+                    formModel.ManufacturerName
+                );
 
         try
         {
             Guid orderId = await OrderService.RegisterOrderAsync(dto);
-            statusMessage = $"Success! Order registered with ID: {orderId}";
+            statusMessage = $"Success! Order registered";
 
-            formModel = new();
-            ghostFirstName = string.Empty;
-            ghostLastName = string.Empty;
-
-            isCustomerSelected = false;
-            isDeviceSelected = false;
-            isModelSelected = false;
-            isTypeSelected = false;
-            isManufacturerSelected = false;
-
-            searchResults.Clear();
-            deviceSearchResults.Clear();
-            modelSearchResults.Clear();
-            typeSearchResults.Clear();
-            manufacturerSearchResults.Clear();
+            formModel = new IntakeFormModel();
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Error registering order.");
             statusMessage = $"Error: {ex.Message}";
         }
-    }
-
-    public class IntakeFormModel
-    {
-        [Required(AllowEmptyStrings = false, ErrorMessage = "Issue description is required.")]
-        [MinLength(10, ErrorMessage = "Minimum 10 characters required.")]
-        public string CustomerIssue { get; set; } = string.Empty;
-
-        [Required(AllowEmptyStrings = false, ErrorMessage = "Phone number is required.")]
-        public string CustomerPhone { get; set; } = string.Empty;
-
-        [Required(AllowEmptyStrings = false, ErrorMessage = "First name is required.")]
-        public string CustomerFirstName { get; set; } = string.Empty;
-
-        [Required(AllowEmptyStrings = false, ErrorMessage = "Last name is required.")]
-        public string CustomerLastName { get; set; } = string.Empty;
-
-        [Required(AllowEmptyStrings = false, ErrorMessage = "Serial number is required.")]
-        public string SerialNumber { get; set; } = string.Empty;
-
-        [Required(AllowEmptyStrings = false, ErrorMessage = "Model is required.")]
-        public string ModelName { get; set; } = string.Empty;
-
-        [Required(AllowEmptyStrings = false, ErrorMessage = "Device type is required.")]
-        public string DeviceTypeName { get; set; } = string.Empty;
-
-        [Required(AllowEmptyStrings = false, ErrorMessage = "Manufacturer is required.")]
-        public string ManufacturerName { get; set; } = string.Empty;
     }
 }
