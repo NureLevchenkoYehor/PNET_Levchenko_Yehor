@@ -2,12 +2,20 @@
 @using NetLab.Web.Data
 @using NetLab.Web.Services
 @implements IDisposable
-
+@inject MasterSession Session
 @inject MasterService MasterService
 @inject NavigationManager Navigation
 @inject ILogger<MasterQueue> Logger
 
 <h3>Technician Panel: Order Queue</h3>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <strong>⚠ Error:</strong> @errorMessage
+        <button type="button" class="btn-close" @onclick="() => errorMessage = null" aria-label="Close"></button>
+    </div>
+}
 
 <div class="card my-3 bg-light">
     <div class="card-body">
@@ -16,7 +24,7 @@
             <div class="col-md-6">
                 <input type="text" value="@masterQuery" @oninput="OnMasterInput" @onfocusout="HideMasterResults"
                        placeholder="Enter your name to select profile..." class="form-control"
-                       disabled="@isMasterSelected" />
+                       disabled="@Session.IsMasterSelected" />
 
                 @if (masterSearchResults.Count > 0)
                 {
@@ -33,9 +41,9 @@
                 }
             </div>
             <div class="col-md-6">
-                @if (isMasterSelected)
+                @if (Session.IsMasterSelected)
                 {
-                    <span class="badge bg-success p-2 me-2">Active Technician: @selectedMasterName</span>
+                    <span class="badge bg-success p-2 me-2">Active Technician: @Session.MasterName</span>
                     <button type="button" class="btn btn-sm btn-outline-danger" @onclick="ResetMaster">Change
                         Technician</button>
                     }
@@ -86,13 +94,29 @@
                             </td>
                             <td><strong>@item.DeviceInfo</strong></td>
                             <td><code>@item.Serial</code></td>
+
                             <td>@item.CustomerIssue</td>
-                            <td>
-                                <button class="btn btn-sm @(isMasterSelected ? "btn-primary" : "btn-secondary disabled")"
-                                        disabled="@(!isMasterSelected)" @onclick="() => AcceptOrder(item)">
-                                    @(isMasterSelected ? "Take Job" : "Select Profile First")
-                                </button>
-                            </td>
+                            @if (item.IsInWork)
+                            {
+                                <td>
+                                    <span class="text-dark font-weight-bold">In Progress</span> <br />
+                                    <small>Technician: <strong>@item.ActiveMasterName</strong></small>
+                                    <button class="btn btn-sm @(Session.IsMasterSelected ? "btn-primary" : "btn-secondary disabled")"
+                                            disabled="@(!Session.IsMasterSelected)" @onclick="() => OpenOrder(item)">
+                                        @(Session.IsMasterSelected ? "Open" : "Select Profile First")
+                                    </button>
+                                </td>
+                            }
+                            else
+                            {
+                                <td>
+                                    <button class="btn btn-sm @(Session.IsMasterSelected ? "btn-primary" : "btn-secondary disabled")"
+                                            disabled="@(!Session.IsMasterSelected)" @onclick="() => AcceptOrder(item)">
+                                        @(Session.IsMasterSelected ? "Take Job" : "Select Profile First")
+                                    </button>
+                                </td>
+                            }
+
                         </tr>
                     }
                 </tbody>
@@ -104,14 +128,50 @@
     private List<OrderQueueItemDto>? queueItems;
     private List<MasterLookupResult> masterSearchResults = [];
     private string masterQuery = string.Empty;
-    private Guid? selectedMasterId;
-    private string selectedMasterName = string.Empty;
-    private bool isMasterSelected = false;
     private Timer? masterSearchTimer;
+    private Timer? uiRefreshTimer;
+    private string? errorMessage;
 
     protected override async Task OnInitializedAsync()
     {
         queueItems = await MasterService.GetOrderQueueAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Читаємо з localStorage
+            await Session.InitializeAsync();
+
+            if (Session.IsMasterSelected)
+            {
+                masterQuery = Session.MasterName;
+                StateHasChanged(); // Кажемо Blazor перемалювати інтерфейс, бо майстер з'явився
+            }
+
+            // Запускаємо наш 2-секундний таймер оновлення черги
+            uiRefreshTimer = new Timer(async _ =>
+            {
+                await InvokeAsync(async () =>
+                {
+                    await RefreshQueueAsync();
+                    StateHasChanged();
+                });
+            }, null, 2000, 2000);
+        }
+    }
+
+    private async Task RefreshQueueAsync()
+    {
+        try
+        {
+            queueItems = await MasterService.GetOrderQueueAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error refreshing queue from background timer.");
+        }
     }
 
     private void OnMasterInput(ChangeEventArgs e)
@@ -143,48 +203,60 @@
         StateHasChanged();
     }
 
-    private void SelectMaster(MasterLookupResult master)
+    private async void SelectMaster(MasterLookupResult master)
     {
-        selectedMasterId = master.Id;
-        selectedMasterName = master.FullName;
+        await Session.LogInAsync(master.Id, master.FullName);
         masterQuery = master.FullName;
-        isMasterSelected = true;
         masterSearchResults.Clear();
     }
 
-    private void ResetMaster()
+    private async Task ResetMaster()
     {
-        selectedMasterId = null;
-        selectedMasterName = string.Empty;
+        await Session.LogOutAsync();
         masterQuery = string.Empty;
-        isMasterSelected = false;
+        StateHasChanged();
+    }
+
+    private async Task OpenOrder(OrderQueueItemDto item)
+    {
+        if (item.AssignmentTypeId == NetLab.Data.MasterAssignmentType.Diagnostic.Id)
+            Navigation.NavigateTo($"/master/diagnostic/{item.OrderId}");
+        else
+            Navigation.NavigateTo($"/master/repair/{item.OrderId}");
     }
 
     private async Task AcceptOrder(OrderQueueItemDto item)
     {
-        if (selectedMasterId == null) return;
+        if (Session.MasterId == null) return;
+        errorMessage = null;
 
         try
         {
-            await MasterService.StartWorkAsync(item.OrderId, selectedMasterId.Value, item.AssignmentTypeId);
+            await MasterService.StartWorkAsync(item.OrderId, Session.MasterId.Value, item.AssignmentTypeId);
 
+            // Якщо все ок — редирект
             if (item.AssignmentTypeId == NetLab.Data.MasterAssignmentType.Diagnostic.Id)
-            {
                 Navigation.NavigateTo($"/master/diagnostic/{item.OrderId}");
-            }
             else
-            {
                 Navigation.NavigateTo($"/master/repair/{item.OrderId}");
-            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Сюди прилетить помилка, якщо замовлення вже хтось забрав (з нашого Кроку 4 минулої відповіді)
+            errorMessage = ex.Message;
+            await RefreshQueueAsync();
+            StateHasChanged();
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Error accepting order into work.");
+            errorMessage = "An unexpected error occurred. Please try again.";
         }
     }
 
     public void Dispose()
     {
         masterSearchTimer?.Dispose();
+        uiRefreshTimer?.Dispose();
     }
 }

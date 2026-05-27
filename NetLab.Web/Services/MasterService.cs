@@ -29,18 +29,29 @@ public class MasterService(AppDbContext context, ILogger<MasterService> logger)
             .AsNoTracking()
             .Where(o =>
                 (o.OrderStatusId == OrderStatus.Issued.Id && o.DiagnosticStatusId == DiagnosticStatus.Pending.Id) ||
-                (o.OrderStatusId == OrderStatus.InProcess.Id && o.RepairStatusId == RepairStatus.Pending.Id))
-            .Select(o => new OrderQueueItemDto(
-                o.Id,
-                o.OrderStatusId == OrderStatus.Issued.Id
+                (o.OrderStatusId == OrderStatus.InProcess.Id && o.DiagnosticStatusId == DiagnosticStatus.InProcess.Id) ||
+                (o.OrderStatusId == OrderStatus.InProcess.Id && o.RepairStatusId == RepairStatus.Pending.Id) ||
+                (o.OrderStatusId == OrderStatus.InProcess.Id && o.RepairStatusId == RepairStatus.InProcess.Id))
+            .Select(o => new
+            {
+                Order = o,
+                ActiveAssignment = o.MasterAssignments
+                .OrderByDescending(a => a.StartedAt)
+                .FirstOrDefault()
+            })
+            .Select(x => new OrderQueueItemDto(
+                x.Order.Id,
+                x.Order.DiagnosticStatusId == DiagnosticStatus.Pending.Id || x.Order.DiagnosticStatusId == DiagnosticStatus.InProcess.Id
                     ? MasterAssignmentType.Diagnostic.Id
                     : MasterAssignmentType.Repair.Id,
-                o.Customer.Phone,
-                $"{o.Customer.LastName} {o.Customer.FirstName}",
-                $"{o.Device.DeviceModel.Manufacturer.Name} {o.Device.DeviceModel.Name}",
-                o.Device.Serial,
-                o.CustomerIssue,
-                o.IssuedAt
+                x.Order.Customer.Phone,
+                $"{x.Order.Customer.LastName} {x.Order.Customer.FirstName}",
+                $"{x.Order.Device.DeviceModel.Manufacturer.Name} {x.Order.Device.DeviceModel.Name}",
+                x.Order.Device.Serial,
+                x.Order.CustomerIssue,
+                x.Order.IssuedAt,
+                x.Order.DiagnosticStatusId == DiagnosticStatus.InProcess.Id || x.Order.RepairStatusId == RepairStatus.InProcess.Id,
+                x.ActiveAssignment != null ? $"{x.ActiveAssignment.Master.LastName} {x.ActiveAssignment.Master.FirstName}" : null
             ))
             .ToListAsync())
             .OrderBy(q => q.IssuedAt)
@@ -49,7 +60,6 @@ public class MasterService(AppDbContext context, ILogger<MasterService> logger)
 
     public async Task StartWorkAsync(Guid orderId, Guid masterId, int assignmentTypeId)
     {
-        // Використовуємо транзакцію для безпеки
         using var transaction = await _context.Database.BeginTransactionAsync();
         try
         {

@@ -14,6 +14,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<SearchService>();
 builder.Services.AddScoped<MasterService>();
+builder.Services.AddScoped<MasterSession>();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

@@ -8,5 +8,7 @@ public record OrderQueueItemDto(
     string DeviceInfo,
     string Serial,
     string CustomerIssue,
-    DateTime IssuedAt
+    DateTime IssuedAt,
+    bool IsInWork,
+    string? ActiveMasterName
 );
