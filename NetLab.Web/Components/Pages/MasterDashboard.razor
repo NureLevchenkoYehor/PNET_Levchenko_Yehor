@@ -1,0 +1,80 @@
+@page "/master/queue"
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+@using NetLab.Web.Components.Shared
+
+@inject MasterSession Session
+@inject MasterService MasterService
+
+<div class="container-fluid my-4">
+    <h3>Technician Dashboard</h3>
+
+    <div class="card shadow-sm mt-3 bg-light">
+        <div class="card-body">
+            <h5>Technician Identification</h5>
+            <div class="row align-items-center position-relative">
+                <div class="col-md-6">
+                    <SearchableAutocomplete TItem="MasterLookupResult"
+                                            Placeholder="Enter your name to select profile..." @bind-Value="@masterQuery"
+                                            SearchMethod="MasterService.SearchMastersAsync" OnItemSelected="SelectMasterAsync"
+                                            OnItemCleared="ResetMasterAsync" IsForceLocked="Session.IsMasterSelected"
+                                            IsSelfLocked="Session.IsMasterSelected" MinSearchLength="2">
+                        <ItemTemplate Context="master">
+                            <HighlightedText Text="@master.FullName" Query="@masterQuery" />
+                        </ItemTemplate>
+                    </SearchableAutocomplete>
+                </div>
+                <div class="col-md-6">
+                    @if (Session.IsMasterSelected)
+                    {
+                        <span class="badge bg-success p-2 me-2">Active: @Session.MasterName</span>
+                        <button type="button" class="btn btn-sm btn-outline-danger"
+                                @onclick="ResetMasterAsync">Logout</button>
+                    }
+                    else
+                    {
+                        <span class="text-danger fw-bold">⚠ Please log in to see your tasks.</span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (Session.IsMasterSelected)
+    {
+        <MasterPersonalQueue MasterId="@Session.MasterId!.Value" />
+        <hr class="my-5" />
+        <MasterGeneralQueue MasterId="@Session.MasterId!.Value" />
+    }
+</div>
+
+@code {
+    private string masterQuery = string.Empty;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Session.InitializeAsync();
+            if (Session.IsMasterSelected)
+            {
+                masterQuery = Session.MasterName;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task SelectMasterAsync(MasterLookupResult master)
+    {
+        await Session.LogInAsync(master.Id, master.FullName);
+        masterQuery = master.FullName;
+        StateHasChanged();
+    }
+
+    private async Task ResetMasterAsync()
+    {
+        await Session.LogOutAsync();
+        masterQuery = string.Empty;
+        StateHasChanged();
+    }
+}

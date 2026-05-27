@@ -4,17 +4,17 @@ using NetLab.Web.Data;
 
 namespace NetLab.Web.Services;
 
-public class OrderService(AppDbContext context)
+public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
 {
-    private readonly AppDbContext _context = context;
+    private readonly IDbContextFactory<AppDbContext> _dbFactory = dbFactory;
 
     public async Task<Guid> RegisterOrderAsync(OrderRegistrationDto dto)
     {
-        // 1. Шукаємо клієнта в базі за номером телефону
-        var customer = await _context.Customers
+        using var context = await _dbFactory.CreateDbContextAsync();
+
+        var customer = await context.Customers
             .FirstOrDefaultAsync(c => c.Phone == dto.CustomerPhone);
 
-        // 2. Якщо клієнта не існує — створюємо новий об'єкт
         if (customer == null)
         {
             customer = new Customer
@@ -25,12 +25,10 @@ public class OrderService(AppDbContext context)
                 LastName = dto.CustomerLastName
             };
 
-            // Додаємо в контекст для трекінгу. Зміни в БД ще не застосовуються.
-            _context.Customers.Add(customer);
+            context.Customers.Add(customer);
         }
 
-        // 3. Логіка для DeviceType (Пошук або створення на льоту)
-        var deviceType = await _context.DeviceTypes
+        var deviceType = await context.DeviceTypes
             .FirstOrDefaultAsync(t => t.Name == dto.DeviceTypeName);
 
         if (deviceType == null)
@@ -40,11 +38,10 @@ public class OrderService(AppDbContext context)
                 Id = Guid.NewGuid(),
                 Name = dto.DeviceTypeName
             };
-            _context.DeviceTypes.Add(deviceType);
+            context.DeviceTypes.Add(deviceType);
         }
 
-        // 4. Логіка для Manufacturer (Пошук або створення на льоту)
-        var manufacturer = await _context.Manufacturers
+        var manufacturer = await context.Manufacturers
             .FirstOrDefaultAsync(m => m.Name == dto.ManufacturerName);
 
         if (manufacturer == null)
@@ -54,12 +51,10 @@ public class OrderService(AppDbContext context)
                 Id = Guid.NewGuid(),
                 Name = dto.ManufacturerName
             };
-            _context.Manufacturers.Add(manufacturer);
+            context.Manufacturers.Add(manufacturer);
         }
 
-        // 5. Логіка для Model
-        // Модель вважається унікальною в межах конкретного типу пристрою та виробника
-        var deviceModel = await _context.DeviceModels
+        var deviceModel = await context.DeviceModels
             .FirstOrDefaultAsync(m => m.Name == dto.ModelName &&
                                        m.DeviceTypeId == deviceType.Id &&
                                        m.ManufacturerId == manufacturer.Id);
@@ -73,13 +68,10 @@ public class OrderService(AppDbContext context)
                 DeviceTypeId = deviceType.Id,
                 ManufacturerId = manufacturer.Id
             };
-            _context.DeviceModels.Add(deviceModel);
+            context.DeviceModels.Add(deviceModel);
         }
 
-        // TODO: Крок 3 — Збірка сутності Order та виклик SaveChangesAsync()
-        // 6. Логіка для фізичного пристрою (Device)
-        // Перевіряємо, чи існує вже пристрій з таким серійним номером для цієї моделі
-        var device = await _context.Devices
+        var device = await context.Devices
             .FirstOrDefaultAsync(d => d.Serial == dto.Serial &&
                                        d.DeviceModelId == deviceModel.Id);
 
@@ -91,10 +83,9 @@ public class OrderService(AppDbContext context)
                 Serial = dto.Serial,
                 DeviceModelId = deviceModel.Id
             };
-            _context.Devices.Add(device);
+            context.Devices.Add(device);
         }
 
-        // 7. Створення сутності Замовлення (Order)
         var order = new Order
         {
             Id = Guid.NewGuid(),
@@ -103,18 +94,127 @@ public class OrderService(AppDbContext context)
             Customer = customer,
             Device = device,
 
-            // Встановлюємо початкові статуси через цілочисельні ID наших Smart Enums
             OrderStatusId = OrderStatus.Issued.Id,
             DiagnosticStatusId = DiagnosticStatus.Pending.Id,
             RepairStatusId = RepairStatus.Pending.Id
         };
 
-        _context.Orders.Add(order);
+        context.Orders.Add(order);
 
-        // 8. Фінальний єдиний пуш в базу даних
-        // EF Core сам побудує правильний порядок INSERT-запитів на основі Foreign Keys
-        await _context.SaveChangesAsync();
+        await context.SaveChangesAsync();
 
         return order.Id;
+    }
+
+    public async Task<List<ReceptionOrderQueueDto>> GetReceptionQueueAsync()
+    {
+        using var context = await _dbFactory.CreateDbContextAsync();
+
+        return await context.Orders
+            .AsNoTracking()
+            .Where(o => o.OrderStatusId != OrderStatus.Finished.Id && o.OrderStatusId != OrderStatus.Abandoned.Id)
+            .OrderByDescending(o => o.IssuedAt)
+            .Select(o => new
+            {
+                Order = o,
+                ActiveAssignment = o.MasterAssignments
+                    .Where(a => a.RelievedAt == null)
+                    .OrderByDescending(a => a.AssignedAt)
+                    .Select(a => new
+                    {
+                        MasterName = a.Master.LastName + " " + a.Master.FirstName,
+                        MasterPhone = a.Master.Phone
+                    })
+                    .FirstOrDefault()
+            })
+            .Select(x => new ReceptionOrderQueueDto(
+                x.Order.Id,
+                x.Order.Customer.LastName + " " + x.Order.Customer.FirstName,
+                x.Order.Customer.Phone,
+                x.Order.Device.DeviceModel.Manufacturer.Name + " " + x.Order.Device.DeviceModel.Name,
+                x.Order.Device.Serial,
+                x.Order.CustomerIssue,
+                x.Order.OrderStatusId,
+                x.Order.DiagnosticStatusId,
+                x.Order.RepairStatusId,
+                x.Order.IssuedAt,
+                x.Order.TotalAmount,
+                x.ActiveAssignment != null ? x.ActiveAssignment.MasterName : null,
+                x.ActiveAssignment != null ? x.ActiveAssignment.MasterPhone : null
+            ))
+            .ToListAsync();
+    }
+
+    public async Task<List<MasterGeneralQueueDto>> GetMasterGeneralQueueAsync()
+    {
+        using var context = await _dbFactory.CreateDbContextAsync();
+
+        return await context.Orders
+            .AsNoTracking()
+            .Where(o =>
+                (o.OrderStatusId == OrderStatus.Issued.Id && o.DiagnosticStatusId == DiagnosticStatus.Pending.Id) ||
+                (o.OrderStatusId == OrderStatus.InProcess.Id && o.DiagnosticStatusId == DiagnosticStatus.InProcess.Id) ||
+                (o.OrderStatusId == OrderStatus.InProcess.Id && o.RepairStatusId == RepairStatus.Pending.Id) ||
+                (o.OrderStatusId == OrderStatus.InProcess.Id && o.RepairStatusId == RepairStatus.InProcess.Id))
+            .OrderBy(o => o.IssuedAt)
+            .Select(o => new
+            {
+                Order = o,
+                DeviceManufacturerName = o.Device.DeviceModel.Manufacturer.Name,
+                DeviceModelName = o.Device.DeviceModel.Name,
+                DeviceSerial = o.Device.Serial,
+                ActiveAssignment = o.MasterAssignments
+                    .Where(a => a.RelievedAt == null)
+                    .OrderByDescending(a => a.AssignedAt)
+                    .Select(a => new
+                    {
+                        MasterName = a.Master.LastName + " " + a.Master.FirstName
+                    })
+                    .FirstOrDefault()
+            })
+            .Select(x => new MasterGeneralQueueDto(
+                x.Order.Id,
+                x.Order.DiagnosticStatusId == DiagnosticStatus.Pending.Id || x.Order.DiagnosticStatusId == DiagnosticStatus.InProcess.Id
+                    ? MasterAssignmentType.Diagnostic.Id
+                    : MasterAssignmentType.Repair.Id,
+                x.Order.DiagnosticStatusId == DiagnosticStatus.Pending.Id || x.Order.DiagnosticStatusId == DiagnosticStatus.InProcess.Id
+                    ? "Diagnostic"
+                    : "Repair",
+                x.DeviceManufacturerName + " " + x.DeviceModelName,
+                x.DeviceSerial,
+                x.Order.CustomerIssue,
+                x.Order.IssuedAt,
+                x.ActiveAssignment != null ? x.ActiveAssignment.MasterName : null
+            ))
+            .ToListAsync();
+    }
+
+    public async Task<List<MasterPersonalQueueDto>> GetMasterPersonalQueueAsync(Guid masterId)
+    {
+        using var context = await _dbFactory.CreateDbContextAsync();
+        
+        return await context.MasterAssignments
+            .AsNoTracking()
+            .Where(a => a.MasterId == masterId && a.RelievedAt == null)
+            .OrderByDescending(a => a.StartedAt ?? a.AssignedAt)
+            .Select(a => new
+            {
+                Assignment = a,
+                DeviceManufacturerName = a.Order.Device.DeviceModel.Manufacturer.Name,
+                DeviceModelName = a.Order.Device.DeviceModel.Name,
+                DeviceSerial = a.Order.Device.Serial,
+                Issue = a.Order.CustomerIssue,
+                CalculatedStartedAt = a.StartedAt ?? a.AssignedAt
+            })
+            .Select(x => new MasterPersonalQueueDto(
+                x.Assignment.OrderId,
+                x.Assignment.MasterAssignmentTypeId,
+                x.Assignment.MasterAssignmentTypeId == MasterAssignmentType.Diagnostic.Id ? "Diagnostic" : "Repair",
+                x.DeviceManufacturerName + " " + x.DeviceModelName,
+                x.DeviceSerial,
+                x.Issue,
+                x.CalculatedStartedAt
+            ))
+            .ToListAsync();
     }
 }

@@ -1,0 +1,106 @@
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+@implements IDisposable
+
+@inject OrderService OrderService
+@inject AssignmentService AssignmentService
+@inject NavigationManager Navigation
+@inject ILogger<MasterGeneralQueue> Logger
+
+<div class="d-flex justify-content-between align-items-center mt-5 mb-2">
+    <h4 class="text-primary m-0">General Orders Pool</h4>
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <span class="text-danger small fw-bold">⚠ @errorMessage</span>
+    }
+</div>
+
+@if (queue == null)
+{
+    <p><em>Loading general pool...</em></p>
+}
+else if (queue.Count == 0)
+{
+    <div class="alert alert-info">No pending orders in the workshop.</div>
+}
+else
+{
+    <div class="mt-2">
+        @foreach (var item in queue)
+        {
+            var isBusy = item.InProgressByMasterName != null;
+
+            <MasterQueueItem TaskTypeName="@item.TaskTypeName" TimeLabel="@item.IssuedAt" DeviceInfo="@item.DeviceInfo"
+                             Serial="@item.Serial" CustomerIssue="@item.CustomerIssue">
+                <ActionContent>
+                    @if (isBusy)
+                    {
+                        <span class="badge bg-secondary p-2 border shadow-sm text-wrap w-100">
+                            Active: @item.InProgressByMasterName
+                        </span>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-primary px-3 shadow-sm w-100" @onclick="() => TakeJobAsync(item)">
+                            Take Job
+                        </button>
+                    }
+                </ActionContent>
+            </MasterQueueItem>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid MasterId { get; set; }
+
+    private List<MasterGeneralQueueDto>? queue;
+    private Timer? uiRefreshTimer;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+        uiRefreshTimer = new Timer(async _ =>
+        {
+            await InvokeAsync(async () => { await LoadDataAsync(); StateHasChanged(); });
+        }, null, 2000, 2000);
+    }
+
+    private async Task LoadDataAsync()
+    {
+        queue = await OrderService.GetMasterGeneralQueueAsync();
+    }
+
+    private async Task TakeJobAsync(MasterGeneralQueueDto item)
+    {
+        errorMessage = null;
+        try
+        {
+            await AssignmentService.StartJobAsync(item.OrderId, MasterId, item.AssignmentTypeId);
+
+            var route = item.TaskTypeName == "Diagnostic" ? "diagnostic" : "repair";
+            Navigation.NavigateTo($"/master/{route}/{item.OrderId}");
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorMessage = ex.Message;
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error accepting job");
+            errorMessage = "System error occurred.";
+        }
+    }
+
+    public void Dispose()
+    {
+        if (uiRefreshTimer is not null)
+        {
+            uiRefreshTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            uiRefreshTimer.Dispose();
+            uiRefreshTimer = null;
+        }
+    }
+}

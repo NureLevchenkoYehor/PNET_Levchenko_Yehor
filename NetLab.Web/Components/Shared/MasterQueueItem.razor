@@ -1,0 +1,49 @@
+<div class="card mb-3 shadow-sm border-start border-4 @GetBorderClass()">
+    <div class="card-body">
+        <div class="row align-items-center">
+            <div class="col-md-2 mb-2 mb-md-0">
+                <span class="badge @GetBadgeClass() d-block p-2 mb-2">
+                    @TaskTypeName
+                </span>
+                <small class="text-muted d-block text-md-center">
+                    @TimeLabel.ToLocalTime().ToString("g")
+                </small>
+            </div>
+
+            <div class="col-md-7 mb-3 mb-md-0">
+                <h5 class="card-title mb-1">@DeviceInfo</h5>
+                <div class="mb-2">
+                    <span class="text-muted small">Serial:</span>
+                    <code class="bg-light px-2 py-0.5 rounded text-dark fw-bold">@Serial</code>
+                </div>
+                <div class="bg-light p-2 rounded border-start border-3 border-danger">
+                    <span class="text-danger small fw-bold d-block">Issue Description:</span>
+                    <p class="mb-0 small text-secondary">@CustomerIssue</p>
+                </div>
+            </div>
+
+            <div class="col-md-3 text-md-end d-flex flex-column align-items-md-end justify-content-center">
+                @ActionContent
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string TaskTypeName { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public DateTime TimeLabel { get; set; }
+    [Parameter, EditorRequired] public string DeviceInfo { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Serial { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string CustomerIssue { get; set; } = string.Empty;
+    [Parameter] public RenderFragment? ActionContent { get; set; }
+
+    private string GetBorderClass()
+    {
+        return TaskTypeName == "Diagnostic" ? "border-warning" : "border-info";
+    }
+
+    private string GetBadgeClass()
+    {
+        return TaskTypeName == "Diagnostic" ? "bg-warning text-dark" : "bg-info text-white";
+    }
+}

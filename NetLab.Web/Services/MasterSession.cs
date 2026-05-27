@@ -11,7 +11,6 @@ public class MasterSession(ProtectedLocalStorage localStorage, ILogger<MasterSer
     public string MasterName { get; private set; } = string.Empty;
     public bool IsMasterSelected => MasterId.HasValue;
 
-    // Метод для відновлення сесії (викликатиметься при старті сторінки)
     public async Task InitializeAsync()
     {
         try

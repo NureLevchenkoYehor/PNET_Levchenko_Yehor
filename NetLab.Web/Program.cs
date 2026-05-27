@@ -8,13 +8,14 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 
-builder.Services.AddDbContext<AppDbContext>(options =>
+builder.Services.AddDbContextFactory<AppDbContext>(options =>
     options.UseSqlServer(connectionString));
 
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<SearchService>();
 builder.Services.AddScoped<MasterService>();
 builder.Services.AddScoped<MasterSession>();
+builder.Services.AddScoped<AssignmentService>();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

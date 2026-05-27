@@ -1,0 +1,70 @@
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+@implements IDisposable
+
+@inject OrderService OrderService
+@inject NavigationManager Navigation
+
+<h4 class="text-success mt-4">My Active Jobs</h4>
+
+@if (queue == null)
+{
+    <p><em>Loading personal queue...</em></p>
+}
+else if (queue.Count == 0)
+{
+    <div class="alert alert-light border text-muted">You have no active jobs. Pick one from the general queue below!</div>
+}
+else
+{
+    <div class="mt-2">
+        @foreach (var item in queue)
+        {
+            <MasterQueueItem TaskTypeName="@item.TaskTypeName" TimeLabel="@item.StartedAt" DeviceInfo="@item.DeviceInfo"
+                             Serial="@item.Serial" CustomerIssue="@item.CustomerIssue">
+                <ActionContent>
+                    <button class="btn btn-sm btn-primary px-3 shadow-sm w-100" @onclick="() => ContinueWork(item)">
+                        Continue Work
+                    </button>
+                </ActionContent>
+            </MasterQueueItem>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid MasterId { get; set; }
+
+    private List<MasterPersonalQueueDto>? queue;
+    private Timer? uiRefreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+        uiRefreshTimer = new Timer(async _ =>
+        {
+            await InvokeAsync(async () => { await LoadDataAsync(); StateHasChanged(); });
+        }, null, 2000, 2000);
+    }
+
+    private async Task LoadDataAsync()
+    {
+        queue = await OrderService.GetMasterPersonalQueueAsync(MasterId);
+    }
+
+    private void ContinueWork(MasterPersonalQueueDto item)
+    {
+        var route = item.TaskTypeName == "Diagnostic" ? "diagnostic" : "repair";
+        Navigation.NavigateTo($"/master/{route}/{item.OrderId}");
+    }
+
+    public void Dispose()
+    {
+        if (uiRefreshTimer is not null)
+        {
+            uiRefreshTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            uiRefreshTimer.Dispose();
+            uiRefreshTimer = null;
+        }
+    }
+}

@@ -1,0 +1,73 @@
+@using NetLab.Data
+@using NetLab.Web.Data
+
+<div class="card mb-3 shadow-sm border-start border-4 @GetBorderClass()">
+    <div class="card-body">
+        <div class="row g-3 align-items-center">
+
+            <div class="col-md-3">
+                <span class="text-muted small d-block">Customer:</span>
+                <strong class="d-block">@Item.CustomerFullName</strong>
+                <span class="text-muted small">@Item.CustomerPhone</span>
+                <hr class="my-1 d-md-none" />
+                <small class="text-muted d-block mt-1">Received: @Item.IssuedAt.ToLocalTime().ToString("g")</small>
+            </div>
+
+            <div class="col-md-4">
+                <span class="text-muted small d-block">Device Specification:</span>
+                <strong>@Item.DeviceInfo</strong> <small class="text-muted">(SN: @Item.Serial)</small>
+                <div class="bg-light p-2 rounded border-start border-2 border-warning mt-1">
+                    <small class="text-secondary d-block">@Item.CustomerIssue</small>
+                </div>
+            </div>
+
+            <div class="col-md-2">
+                <span class="text-muted small d-block mb-1">Status Context:</span>
+                @if (Item.OrderStatusId == OrderStatus.Issued.Id)
+                {
+                    <span class="badge bg-secondary mb-1 d-inline-block">Awaiting Tech</span>
+                }
+                else if (Item.OrderStatusId == OrderStatus.ReadyForPickup.Id)
+                {
+                    <span class="badge bg-success mb-1 d-inline-block">Ready For Pickup</span>
+                }
+                else
+                {
+                    <span class="badge bg-primary mb-1 d-inline-block">In Process</span>
+                }
+            </div>
+
+            <div class="col-md-2">
+                <span class="text-muted small d-block">Technician:</span>
+                @if (Item.ActiveMasterName != null)
+                {
+                    <span class="fw-bold text-dark">@Item.ActiveMasterName</span><br />
+                    <span class="text-muted small">@Item.ActiveMasterPhone</span>
+                }
+                else
+                {
+                    <span class="text-muted fst-italic">Unassigned</span>
+                }
+            </div>
+
+            <div class="col-md-1 text-md-end">
+                <span class="text-muted small d-block">Amount:</span>
+                <span class="fw-bold text-success d-block mb-1">@Item.TotalAmount.ToString("C")</span>
+                @ActionContent
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ReceptionOrderQueueDto Item { get; set; } = null!;
+    [Parameter] public RenderFragment? ActionContent { get; set; }
+
+    private string GetBorderClass()
+    {
+        if (Item.OrderStatusId == OrderStatus.ReadyForPickup.Id) return "border-success";
+        if (Item.OrderStatusId == OrderStatus.Issued.Id) return "border-secondary";
+        return "border-primary";
+    }
+}
