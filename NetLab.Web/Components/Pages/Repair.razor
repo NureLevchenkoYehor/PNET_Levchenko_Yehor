@@ -1,0 +1,102 @@
+@page "/master/repair/{OrderId:guid}"
+@using NetLab.Data
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+@using NetLab.Web.Components.Shared
+
+@inject RepairService RepairService
+@inject NavigationManager Navigation
+
+<div class="container-fluid max-width-lg my-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>🔧 Repair Execution Panel</h3>
+        <button class="btn btn-sm btn-outline-secondary shadow-sm" @onclick="GoBack">↩ Back to Queue</button>
+    </div>
+
+    @if (orderData == null)
+    {
+        <p><em>Loading repair context...</em></p>
+    }
+    else
+    {
+        <div class="card mb-4 border-start border-4 border-primary shadow-sm">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <p class="mb-1"><strong>Device under repair:</strong> <span
+                            class="text-dark fw-bold">@orderData.DeviceInfo</span></p>
+                            <p class="mb-0"><strong>Serial Number:</strong> <code>@orderData.Serial</code></p>
+                        </div>
+                        <div class="col-md-6 border-start-md">
+                            <span class="text-primary small fw-bold d-block">Original Customer Complaint:</span>
+                            <p class="mb-0 text-secondary">@orderData.CustomerIssue</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @foreach (var issue in orderData.Issues)
+            {
+                <RepairIssueCard @key="issue.IssueId" Issue="@issue" OnDataChanged="RefreshDataAsync" />
+            }
+
+            <div class="card shadow-sm border mt-4 bg-white">
+                <div class="card-body d-flex justify-content-between align-items-center p-4">
+                    <div>
+                        <h4 class="m-0 text-secondary">Current Billable Total:</h4>
+                        <span class="fs-2 fw-bold text-success">@GetBillableTotal().ToString("C")</span>
+                        <small class="text-muted d-block">(Only executed or parts marked 'Done' are included)</small>
+                    </div>
+
+                    <div class="d-flex gap-3">
+                        <button type="button" class="btn btn-outline-success btn-lg fw-bold px-4 shadow-sm"
+                                @onclick="() => FinalizeRepairAsync(false)">
+                            Complete As-Is
+                        </button>
+
+                        <button type="button" class="btn btn-success btn-lg fw-bold px-4 shadow-sm"
+                                @onclick="() => FinalizeRepairAsync(true)">
+                            ✓ Complete All & Close Order
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+@code {
+    [Parameter] public Guid OrderId { get; set; }
+
+    private RepairPageDataDto? orderData;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshDataAsync();
+    }
+
+    private async Task RefreshDataAsync()
+    {
+        orderData = await RepairService.GetRepairDataAsync(OrderId);
+        if (orderData == null || orderData.OrderStatusId == OrderStatus.ReadyForPickup.Id)
+        {
+            GoBack();
+        }
+    }
+
+    private decimal GetBillableTotal()
+    {
+        if (orderData == null) return 0;
+        return orderData.Issues.Sum(i => i.Operations.Where(op => op.CompletedAt != null).Sum(op => op.Price));
+    }
+
+    private async Task FinalizeRepairAsync(bool forceCompleteAll)
+    {
+        await RepairService.FinalizeRepairOrderAsync(OrderId, forceCompleteAll);
+        GoBack();
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/master/queue");
+    }
+}

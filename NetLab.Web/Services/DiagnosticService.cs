@@ -44,16 +44,12 @@ public class DiagnosticService(IDbContextFactory<AppDbContext> dbFactory, ILogge
     {
         using var context = await _dbFactory.CreateDbContextAsync();
 
-        var issueStatus = await context.IssueStatuses.FirstOrDefaultAsync(s => s.Name == "Pending")
-                          ?? new IssueStatus { Id = Guid.NewGuid(), Name = "Pending" };
-        if (context.Entry(issueStatus).State == EntityState.Detached) context.IssueStatuses.Add(issueStatus);
-
         var issue = new Issue
         {
             Id = Guid.NewGuid(),
             OrderId = orderId,
             Description = description,
-            IssueStatusId = issueStatus.Id
+            IssueStatusId = IssueStatus.Pending.Id
         };
 
         context.Issues.Add(issue);

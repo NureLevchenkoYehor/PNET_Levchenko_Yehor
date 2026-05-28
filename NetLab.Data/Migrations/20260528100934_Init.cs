@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace NetLab.Data.Migrations
 {
     /// <inheritdoc />
-    public partial class InitialCreate : Migration
+    public partial class Init : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -55,7 +55,7 @@ namespace NetLab.Data.Migrations
                 name: "IssueStatuses",
                 columns: table => new
                 {
-                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Id = table.Column<int>(type: "int", nullable: false),
                     Name = table.Column<string>(type: "nvarchar(max)", nullable: false)
                 },
                 constraints: table =>
@@ -243,7 +243,7 @@ namespace NetLab.Data.Migrations
                     Note = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     ClosedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
                     OrderId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    IssueStatusId = table.Column<Guid>(type: "uniqueidentifier", nullable: false)
+                    IssueStatusId = table.Column<int>(type: "int", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -355,6 +355,17 @@ namespace NetLab.Data.Migrations
                     { 3, "NoIssuesFound" },
                     { 4, "IssuesFound" },
                     { 5, "Canceled" }
+                });
+
+            migrationBuilder.InsertData(
+                table: "IssueStatuses",
+                columns: new[] { "Id", "Name" },
+                values: new object[,]
+                {
+                    { 1, "Pending" },
+                    { 2, "Completed" },
+                    { 3, "Ignored" },
+                    { 4, "Partially Completed" }
                 });
 
             migrationBuilder.InsertData(

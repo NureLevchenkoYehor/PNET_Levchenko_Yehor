@@ -26,6 +26,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.Entity<IssueStatus>(b =>
+        {
+            b.HasKey(t => t.Id);
+            b.Property(t => t.Id).ValueGeneratedNever();
+            b.HasData(IssueStatus.All);
+        });
+
         modelBuilder.Entity<MasterAssignmentType>(b =>
         {
             b.HasKey(t => t.Id);

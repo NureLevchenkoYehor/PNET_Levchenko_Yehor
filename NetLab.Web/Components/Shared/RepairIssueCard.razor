@@ -1,0 +1,116 @@
+@using NetLab.Data
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+
+@inject RepairService RepairService
+
+<div class="card mb-4 shadow-sm border-0 bg-light">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <div>
+            <span class="fw-bold text-dark">Issue: @Issue.Description</span>
+            <span class="badge @GetStatusBadgeClass(Issue.StatusName) ms-2">@Issue.StatusName</span>
+        </div>
+
+        @if (Issue.ClosedAt == null)
+        {
+            <div>
+                <button type="button" class="btn btn-sm btn-success fw-bold me-1" @onclick="CloseWithOperationsAsync">
+                    ✓ Complete All Inside
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold" @onclick="IgnoreIssueAsync">
+                    ✕ Ignore Issue
+                </button>
+            </div>
+        }
+        else
+        {
+            <span class="text-muted small">Closed at: @Issue.ClosedAt?.ToShortDateString()</span>
+        }
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm align-middle bg-white border-0 mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Operation / Part</th>
+                        <th style="width: 150px;">Price</th>
+                        <th>Note</th>
+                        <th style="width: 180px;" class="text-end pe-3">Status / Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var op in Issue.Operations)
+                    {
+                        <tr class="@(op.CompletedAt != null ? "table-success-light" : "")">
+                            <td class="ps-3 fw-semibold text-dark">@op.OperationTypeName</td>
+                            <td>@op.Price.ToString("C")</td>
+                            <td class="text-muted small">@op.Note</td>
+                            <td class="text-end pe-3">
+                                @if (Issue.ClosedAt != null)
+                                {
+                                    @if (op.CompletedAt != null)
+                                    {
+                                        <span class="text-success small fw-bold">✓ Executed</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">Omitted</span>
+                                    }
+                                }
+                                else
+                                {
+                                    @if (op.CompletedAt != null)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-success px-3 fw-bold"
+                                                @onclick="() => ToggleOpAsync(op.OperationId, false)">
+                                            ✓ Done
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary px-3"
+                                                @onclick="() => ToggleOpAsync(op.OperationId, true)">
+                                            Mark Done
+                                        </button>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RepairIssueDto Issue { get; set; } = null!;
+    [Parameter] public EventCallback OnDataChanged { get; set; }
+
+    private async Task ToggleOpAsync(Guid opId, bool isComplete)
+    {
+        await RepairService.ToggleOperationCompleteAsync(opId, isComplete);
+        await OnDataChanged.InvokeAsync();
+    }
+
+    private async Task IgnoreIssueAsync()
+    {
+        await RepairService.IgnoreIssueAsync(Issue.IssueId);
+        await OnDataChanged.InvokeAsync();
+    }
+
+    private async Task CloseWithOperationsAsync()
+    {
+        await RepairService.CloseIssueWithOperationsAsync(Issue.IssueId);
+        await OnDataChanged.InvokeAsync();
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        if (status == IssueStatus.Completed.Name) return "bg-success text-white";
+        if (status == IssueStatus.PartiallyCompleted.Name) return "bg-warning text-dark";
+        if (status == IssueStatus.Ignored.Name) return "bg-danger text-white";
+
+        return "bg-secondary text-white"; // Pending та все інше
+    }
+}

@@ -17,6 +17,7 @@ builder.Services.AddScoped<MasterService>();
 builder.Services.AddScoped<MasterSession>();
 builder.Services.AddScoped<AssignmentService>();
 builder.Services.AddScoped<DiagnosticService>();
+builder.Services.AddScoped<RepairService>();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

@@ -12,8 +12,8 @@ using NetLab.Data;
 namespace NetLab.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260526114946_InitialCreate")]
-    partial class InitialCreate
+    [Migration("20260528100934_Init")]
+    partial class Init
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -162,8 +162,8 @@ namespace NetLab.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<Guid>("IssueStatusId")
-                        .HasColumnType("uniqueidentifier");
+                    b.Property<int>("IssueStatusId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Note")
                         .HasColumnType("nvarchar(max)");
@@ -182,9 +182,8 @@ namespace NetLab.Data.Migrations
 
             modelBuilder.Entity("NetLab.Data.IssueStatus", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -193,6 +192,28 @@ namespace NetLab.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("IssueStatuses");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Name = "Pending"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Name = "Completed"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Name = "Ignored"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Name = "Partially Completed"
+                        });
                 });
 
             modelBuilder.Entity("NetLab.Data.Manufacturer", b =>

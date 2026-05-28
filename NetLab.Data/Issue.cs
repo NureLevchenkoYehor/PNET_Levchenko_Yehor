@@ -14,7 +14,7 @@ public class Issue : BaseEntity
     public Guid OrderId { get; set; }
     public Order Order { get; set; } = null!;
 
-    public Guid IssueStatusId { get; set; }
+    public int IssueStatusId { get; set; }
     public IssueStatus IssueStatus { get; set; } = null!;
 
     public ICollection<Operation> Operations { get; set; } = [];
