@@ -1,0 +1,142 @@
+@page "/order/checkout/{OrderId:guid}"
+@using NetLab.Data
+@using NetLab.Web.Data
+@using NetLab.Web.Services
+
+@inject OrderService OrderService
+@inject NavigationManager Navigation
+
+<div class="container-fluid max-width-md my-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3>Order Checkout</h3>
+        <button class="btn btn-sm btn-outline-secondary shadow-sm" @onclick="GoBack">Back to Queue</button>
+    </div>
+
+    @if (checkoutData == null)
+    {
+        <p><em>Loading checkout context...</em></p>
+    }
+    else
+    {
+        <div class="card shadow-sm border-0 bg-light mb-4">
+            <div class="card-body">
+                <h5 class="card-title border-bottom pb-2 mb-3">Customer Information</h5>
+                <p class="mb-1"><strong>Name:</strong> @checkoutData.CustomerName</p>
+                <p class="mb-0"><strong>Phone:</strong> @checkoutData.CustomerPhone</p>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0 bg-light mb-4">
+            <div class="card-body">
+                <h5 class="card-title border-bottom pb-2 mb-3">Device Information</h5>
+                <p class="mb-1"><strong>Model:</strong> @checkoutData.DeviceInfo</p>
+                <p class="mb-1"><strong>Serial:</strong> <code>@checkoutData.Serial</code></p>
+                <p class="mb-0">
+                    <strong>Repair Result:</strong>
+                    <span class="badge bg-secondary">@checkoutData.RepairStatusName</span>
+                </p>
+            </div>
+        </div>
+
+        @if (checkoutData.RepairStatusName == RepairStatus.Repaired.Name)
+        {
+            <div class="card shadow-sm border-0 bg-light mb-4">
+                <div class="card-body">
+                    <h5 class="card-title border-bottom pb-2 mb-3">Work & Parts Breakdown</h5>
+                    @foreach (var issue in checkoutData.Issues)
+                    {
+                        <div class="mb-3">
+                            <strong class="text-dark d-block mb-2">Issue: @issue.Description</strong>
+                            <ul class="list-group list-group-flush border rounded">
+                                @foreach (var op in issue.Operations)
+                                {
+                                    <li
+                                        class="list-group-item d-flex justify-content-between align-items-center @(op.IsCompleted ? "" : "bg-light text-muted")">
+                                        <span>
+                                            @if (op.IsCompleted)
+                                            {
+                                                <span class="text-success fw-bold me-2">[Done]</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-danger fw-bold me-2">[Skipped]</span>
+                                            }
+                                            @op.OperationTypeName
+                                        </span>
+                                        <span class="@(op.IsCompleted ? "fw-bold text-dark" : "text-decoration-line-through")">
+                                            @op.Price.ToString("C")
+                                        </span>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="card shadow-sm border-success mt-4">
+            <div class="card-body text-center p-4">
+                <h4 class="text-secondary mb-2">Total Amount Due</h4>
+                <h1 class="display-4 text-success fw-bold mb-4">@checkoutData.TotalAmount.ToString("C")</h1>
+
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger mb-3">@errorMessage</div>
+                }
+
+                <button class="btn btn-success btn-lg px-5 fw-bold w-100 shadow-sm" @onclick="ConfirmPaymentAsync"
+                        disabled="@isProcessing">
+                    @if (isProcessing)
+                    {
+                        <span>Processing...</span>
+                    }
+                    else
+                    {
+                        <span>Confirm Payment and Issue Device</span>
+                    }
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid OrderId { get; set; }
+
+    private CheckoutPageDataDto? checkoutData;
+    private string? errorMessage;
+    private bool isProcessing = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        checkoutData = await OrderService.GetCheckoutDataAsync(OrderId);
+
+        if (checkoutData == null || checkoutData.OrderStatusId != OrderStatus.ReadyForPickup.Id)
+        {
+            GoBack();
+        }
+    }
+
+    private async Task ConfirmPaymentAsync()
+    {
+        isProcessing = true;
+        errorMessage = null;
+
+        try
+        {
+            await OrderService.ProcessPaymentAndCloseOrderAsync(OrderId);
+            GoBack();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+            isProcessing = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/");
+    }
+}

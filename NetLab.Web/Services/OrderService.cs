@@ -192,7 +192,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
     public async Task<List<MasterPersonalQueueDto>> GetMasterPersonalQueueAsync(Guid masterId)
     {
         using var context = await _dbFactory.CreateDbContextAsync();
-        
+
         return await context.MasterAssignments
             .AsNoTracking()
             .Where(a => a.MasterId == masterId && a.RelievedAt == null)
@@ -216,5 +216,74 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
                 x.CalculatedStartedAt
             ))
             .ToListAsync();
+    }
+
+    public async Task<CheckoutPageDataDto?> GetCheckoutDataAsync(Guid orderId)
+    {
+        using var context = await _dbFactory.CreateDbContextAsync();
+
+        return await context.Orders
+            .AsNoTracking()
+            .Where(o => o.Id == orderId)
+            .Select(o => new CheckoutPageDataDto(
+                o.Id,
+                o.Customer.FirstName + " " + o.Customer.LastName,
+                o.Customer.Phone,
+                $"{o.Device.DeviceModel.Manufacturer.Name} {o.Device.DeviceModel.Name}",
+                o.Device.Serial,
+                o.TotalAmount,
+                o.OrderStatusId,
+                o.RepairStatus.Name,
+                o.Issues.Select(i => new CheckoutIssueDto
+                {
+                    Description = i.Description,
+                    Operations = context.Operations
+                        .Where(op => op.IssueId == i.Id)
+                        .Select(op => new CheckoutOperationDto
+                        {
+                            OperationTypeName = op.OperationType.Name,
+                            Price = op.Price,
+                            IsCompleted = op.CompletedAt != null
+                        }).ToList()
+                }).ToList()
+            ))
+            .FirstOrDefaultAsync();
+    }
+
+    public async Task ProcessPaymentAndCloseOrderAsync(Guid orderId)
+    {
+        using var context = await _dbFactory.CreateDbContextAsync();
+        using var transaction = await context.Database.BeginTransactionAsync();
+
+        try
+        {
+            var order = await context.Orders.FirstOrDefaultAsync(o => o.Id == orderId)
+                ?? throw new Exception("Order not found.");
+
+            if (order.OrderStatusId != OrderStatus.ReadyForPickup.Id)
+            {
+                throw new InvalidOperationException("Order is not ready for pickup.");
+            }
+
+            var payment = new Payment
+            {
+                Id = Guid.NewGuid(),
+                OrderId = orderId,
+                Amount = order.TotalAmount,
+                PaidAt = DateTime.UtcNow
+            };
+
+            context.Payments.Add(payment);
+
+            order.OrderStatusId = OrderStatus.Finished.Id;
+
+            await context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
     }
 }

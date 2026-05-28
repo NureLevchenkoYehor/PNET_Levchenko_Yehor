@@ -42,7 +42,8 @@
                         }
                         else if (isReady)
                         {
-                            <button class="btn btn-sm w-100 btn-success">
+                            <button class="btn btn-sm w-100 btn-success"
+                                    @onclick='() => Navigation.NavigateTo($"/order/checkout/{item.OrderId}")'>
                                 Finalize
                             </button>
                         }
