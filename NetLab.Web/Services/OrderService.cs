@@ -151,15 +151,12 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
 
         return await context.Orders
             .AsNoTracking()
-            .Where(o =>
-                (o.OrderStatusId == OrderStatus.Issued.Id && o.DiagnosticStatusId == DiagnosticStatus.Pending.Id) ||
-                (o.OrderStatusId == OrderStatus.InProcess.Id && o.DiagnosticStatusId == DiagnosticStatus.InProcess.Id) ||
-                (o.OrderStatusId == OrderStatus.InProcess.Id && o.RepairStatusId == RepairStatus.Pending.Id) ||
-                (o.OrderStatusId == OrderStatus.InProcess.Id && o.RepairStatusId == RepairStatus.InProcess.Id))
+            .Where(o => AppDbContext.GetRequiredAssignmentType(o.OrderStatusId, o.DiagnosticStatusId, o.RepairStatusId) != null)
             .OrderBy(o => o.IssuedAt)
             .Select(o => new
             {
                 Order = o,
+                AssignmentTypeId = AppDbContext.GetRequiredAssignmentType(o.OrderStatusId, o.DiagnosticStatusId, o.RepairStatusId),
                 DeviceManufacturerName = o.Device.DeviceModel.Manufacturer.Name,
                 DeviceModelName = o.Device.DeviceModel.Name,
                 DeviceSerial = o.Device.Serial,
@@ -174,12 +171,8 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
             })
             .Select(x => new MasterGeneralQueueDto(
                 x.Order.Id,
-                x.Order.DiagnosticStatusId == DiagnosticStatus.Pending.Id || x.Order.DiagnosticStatusId == DiagnosticStatus.InProcess.Id
-                    ? MasterAssignmentType.Diagnostic.Id
-                    : MasterAssignmentType.Repair.Id,
-                x.Order.DiagnosticStatusId == DiagnosticStatus.Pending.Id || x.Order.DiagnosticStatusId == DiagnosticStatus.InProcess.Id
-                    ? "Diagnostic"
-                    : "Repair",
+                x.AssignmentTypeId!.Value,
+                x.AssignmentTypeId.Value == 1 ? "Diagnostic" : "Repair",
                 x.DeviceManufacturerName + " " + x.DeviceModelName,
                 x.DeviceSerial,
                 x.Order.CustomerIssue,

@@ -23,6 +23,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<OrderHistoryLog> OrderHistoryLogs => Set<OrderHistoryLog>();
 
+    [DbFunction("fn_GetRequiredAssignmentType", "dbo")]
+    public static int? GetRequiredAssignmentType(int orderStatusId, int diagnosticStatusId, int repairStatusId)
+    {
+        throw new NotSupportedException("This method is for EF Core translation only.");
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
