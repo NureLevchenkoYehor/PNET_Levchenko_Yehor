@@ -93,60 +93,8 @@ public class RepairService(IDbContextFactory<AppDbContext> dbFactory, ILogger<Re
     public async Task FinalizeRepairOrderAsync(Guid orderId, bool forceCompleteAll)
     {
         using var context = await _dbFactory.CreateDbContextAsync();
-        var order = await context.Orders.Include(o => o.Issues).ThenInclude(i => i.Operations).FirstOrDefaultAsync(o => o.Id == orderId)
-            ?? throw new Exception("Order not found");
 
-        DateTime utcNow = DateTime.UtcNow;
-
-        if (forceCompleteAll)
-        {
-            foreach (var issue in order.Issues)
-            {
-                if (issue.ClosedAt == null || issue.IssueStatusId == IssueStatus.Pending.Id)
-                {
-                    issue.IssueStatusId = IssueStatus.Completed.Id;
-                    issue.ClosedAt = utcNow;
-                }
-
-                foreach (var op in issue.Operations)
-                {
-                    op.CompletedAt ??= utcNow;
-                }
-            }
-        }
-        else
-        {
-            foreach (var issue in order.Issues.Where(i => i.ClosedAt == null))
-            {
-                int totalOps = issue.Operations.Count;
-                int completedOps = issue.Operations.Count(op => op.CompletedAt != null);
-
-                if (completedOps == totalOps && totalOps > 0)
-                {
-                    issue.IssueStatusId = IssueStatus.Completed.Id;
-                    issue.ClosedAt = utcNow;
-                }
-                else if (completedOps > 0 && completedOps < totalOps)
-                {
-                    issue.IssueStatusId = IssueStatus.PartiallyCompleted.Id;
-                    issue.ClosedAt = utcNow;
-                }
-            }
-        }
-
-        var allActiveIssueIds = order.Issues.Select(i => i.Id).ToList();
-        order.TotalAmount = await context.Operations
-            .Where(op => allActiveIssueIds.Contains(op.IssueId) && op.CompletedAt != null)
-            .SumAsync(op => op.Price);
-
-        order.OrderStatusId = OrderStatus.ReadyForPickup.Id;
-        order.RepairStatusId = RepairStatus.Repaired.Id;
-
-        var assignment = await context.MasterAssignments
-            .Where(a => a.OrderId == orderId && a.MasterAssignmentTypeId == MasterAssignmentType.Repair.Id && a.RelievedAt == null)
-            .FirstOrDefaultAsync();
-        if (assignment != null) assignment.RelievedAt = utcNow;
-
-        await context.SaveChangesAsync();
+        await context.Database.ExecuteSqlAsync(
+            $"EXEC dbo.sp_FinalizeRepairOrder @OrderId = {orderId}, @ForceCompleteAll = {forceCompleteAll}");
     }
 }
