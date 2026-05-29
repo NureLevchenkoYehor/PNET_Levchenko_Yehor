@@ -113,8 +113,13 @@ entity "OperationType" as OperationType {
     + name: string
 }
 
+entity "OrderHistoryLog" as OrderHistoryLog {
+    + changed_at: datetime
+}
+
 Customer ||--o{ Order
 OrderStatus ||--o{ Order
+OrderStatus ||--o{ OrderHistoryLog
 DiagnosticStatus ||--o{ Order
 RepairStatus ||--o{ Order
 Payment |o--|| Order
@@ -129,6 +134,7 @@ Manufacturer ||--o{ DeviceModel
 DeviceModel ||--o{ Device
 
 Order ||--o{ Issue
+Order ||--o{ OrderHistoryLog
 IssueStatus ||--o{ Issue
 
 Issue ||--o{ Operation
