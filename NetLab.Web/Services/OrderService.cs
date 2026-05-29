@@ -193,29 +193,9 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
     {
         using var context = await _dbFactory.CreateDbContextAsync();
 
-        return await context.MasterAssignments
-            .AsNoTracking()
-            .Where(a => a.MasterId == masterId && a.RelievedAt == null)
-            .OrderByDescending(a => a.StartedAt ?? a.AssignedAt)
-            .Select(a => new
-            {
-                Assignment = a,
-                DeviceManufacturerName = a.Order.Device.DeviceModel.Manufacturer.Name,
-                DeviceModelName = a.Order.Device.DeviceModel.Name,
-                DeviceSerial = a.Order.Device.Serial,
-                Issue = a.Order.CustomerIssue,
-                CalculatedStartedAt = a.StartedAt ?? a.AssignedAt
-            })
-            .Select(x => new MasterPersonalQueueDto(
-                x.Assignment.OrderId,
-                x.Assignment.MasterAssignmentTypeId,
-                x.Assignment.MasterAssignmentTypeId == MasterAssignmentType.Diagnostic.Id ? "Diagnostic" : "Repair",
-                x.DeviceManufacturerName + " " + x.DeviceModelName,
-                x.DeviceSerial,
-                x.Issue,
-                x.CalculatedStartedAt
-            ))
-            .ToListAsync();
+        return await context.Database.SqlQuery<MasterPersonalQueueDto>(
+            $"SELECT * FROM dbo.tf_GetMasterPersonalQueue({masterId}) ORDER BY StartedAt DESC"
+        ).ToListAsync();
     }
 
     public async Task<CheckoutPageDataDto?> GetCheckoutDataAsync(Guid orderId)
