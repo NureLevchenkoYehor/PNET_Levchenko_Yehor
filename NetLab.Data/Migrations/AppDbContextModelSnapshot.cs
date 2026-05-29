@@ -413,6 +413,31 @@ namespace NetLab.Data.Migrations
                     b.ToTable("Orders");
                 });
 
+            modelBuilder.Entity("NetLab.Data.OrderHistoryLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("NewStatusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OldStatusId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.ToTable("OrderHistoryLogs");
+                });
+
             modelBuilder.Entity("NetLab.Data.OrderStatus", b =>
                 {
                     b.Property<int>("Id")
@@ -659,6 +684,17 @@ namespace NetLab.Data.Migrations
                     b.Navigation("OrderStatus");
 
                     b.Navigation("RepairStatus");
+                });
+
+            modelBuilder.Entity("NetLab.Data.OrderHistoryLog", b =>
+                {
+                    b.HasOne("NetLab.Data.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
                 });
 
             modelBuilder.Entity("NetLab.Data.Payment", b =>

@@ -21,10 +21,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Operation> Operations => Set<Operation>();
     public DbSet<OperationType> OperationTypes => Set<OperationType>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<OrderHistoryLog> OrderHistoryLogs => Set<OrderHistoryLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<OrderHistoryLog>()
+            .HasOne(ohl => ohl.Order)
+            .WithMany()
+            .HasForeignKey(ohl => ohl.OrderId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<IssueStatus>(b =>
         {
