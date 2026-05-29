@@ -54,6 +54,11 @@ public class AssignmentService(IDbContextFactory<AppDbContext> dbFactory, ILogge
             await context.SaveChangesAsync();
             await transaction.CommitAsync();
         }
+        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException sqlEx && sqlEx.Number == 50002)
+        {
+            await transaction.RollbackAsync();
+            throw new InvalidOperationException("This order is already assigned to another master for this task type.");
+        }
         catch (Exception ex)
         {
             await transaction.RollbackAsync();
