@@ -33,6 +33,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.Entity<Order>()
+            .ToTable(tb => tb.HasTrigger("trg_Order_OrderStatus_AfterUpdate"));
+
+        modelBuilder.Entity<MasterAssignment>()
+            .ToTable(tb => tb.HasTrigger("trg_EnsureSingleActiveAssignment"));
+
         modelBuilder.Entity<OrderHistoryLog>()
             .HasOne(ohl => ohl.Order)
             .WithMany()
